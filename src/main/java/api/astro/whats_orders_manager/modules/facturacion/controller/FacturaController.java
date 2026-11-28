@@ -78,7 +78,7 @@ public class FacturaController {
     /**
      * Lista todas las facturas con paginación y ordenamiento
      */
-    @GetMapping
+    @GetMapping("/lista")
     @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'FACTURA_VER')")
     public String listarFacturas(
             @RequestParam(defaultValue = "0") int page,
@@ -312,7 +312,7 @@ public class FacturaController {
             log.error("Error al eliminar factura: {}", e.getMessage(), e);
             redirectAttributes.addFlashAttribute("error", "Error al eliminar la factura");
         }
-        return "redirect:/facturas";
+        return "redirect:/facturas/lista";
     }
 
     /**
@@ -340,7 +340,7 @@ public class FacturaController {
             log.error("Error al anular factura: {}", e.getMessage(), e);
             redirectAttributes.addFlashAttribute("error", "Error al anular la factura");
         }
-        return "redirect:/facturas";
+        return "redirect:/facturas/lista";
     }
 
     /**
@@ -363,7 +363,7 @@ public class FacturaController {
                 log.warn("Factura no encontrada con ID: {}", idFactura);
                 redirectAttributes.addFlashAttribute("error", 
                     "Factura no encontrada");
-                return "redirect:/facturas";
+                return "redirect:/facturas/lista";
             }
             
             model.addAttribute("factura", facturaOptional.get());
@@ -377,7 +377,7 @@ public class FacturaController {
             log.error("Error al cargar factura para edición: {}", e.getMessage(), e);
             redirectAttributes.addFlashAttribute("error", 
                 "Error al cargar la factura");
-            return "redirect:/facturas";
+            return "redirect:/facturas/lista";
         }
     }
 

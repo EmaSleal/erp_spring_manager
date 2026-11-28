@@ -26,7 +26,7 @@ public class FacturacionInicioController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private api.astro.whats_orders_manager.modules.regimen.panel.AvisoCierreService avisoCierreService;
 
-    @GetMapping("/inicio")
+    @GetMapping({"", "/"})
     @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'FACTURA_VER')")
     public String inicio(Model model, Authentication authentication) {
         PanelFacturacionService.Panel panel = panelService.obtener();
@@ -41,5 +41,12 @@ public class FacturacionInicioController {
         model.addAttribute("regimenPanel", regimenPanelService.obtener());
         model.addAttribute("avisoCierre", avisoCierreService != null ? avisoCierreService.obtener().orElse(null) : null);
         return "modules/facturacion/inicio";
+    }
+
+    /** Compatibilidad con enlaces y marcadores previos al intercambio de rutas (T-061). */
+    @GetMapping("/inicio")
+    @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'FACTURA_VER')")
+    public String redirigirInicio(Authentication authentication) {
+        return "redirect:/facturas";
     }
 }

@@ -18,7 +18,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Si la URL contiene clienteId (ej. /facturas?clienteId=8), preseleccionar cliente y abrir modal
+    // Si la URL contiene clienteId (ej. /facturas/lista?clienteId=8), preseleccionar cliente y abrir modal
     const urlParams = new URLSearchParams(window.location.search);
     const clienteIdParam = urlParams.get('clienteId');
     if (clienteIdParam) {
@@ -807,7 +807,7 @@ function actualizarEstadoFactura(totales) {
                     nuevaFacturaModal.hide();
                     location.reload();
                 } else {
-                    window.location.href = '/facturas';
+                    window.location.href = '/facturas/lista';
                 }
             }, 2000);
         }

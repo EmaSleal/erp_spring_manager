@@ -22,7 +22,7 @@ import java.util.Optional;
  *
  * <p>Período = desde el inicio del tramo GENERAL que rige hoy hasta hoy, por fecha de emisión de la factura. Se cuentan las
  * facturas no anuladas, selladas GENERAL, sin comprobante vigente del ERP en un estado distinto de RECHAZADO (uno RECHAZADO cuenta como pendiente) y sin la clave de un
- * comprobante emitido fuera del ERP. El enlace lleva la misma definición a la lista ({@code /facturas?estadoFE=pendiente_cierre}
+ * comprobante emitido fuera del ERP. El enlace lleva la misma definición a la lista ({@code /facturas/lista?estadoFE=pendiente_cierre}
  * con {@code desdeCierre} y {@code hastaCierre}), de modo que lista exactamente lo contado. Nunca lanza: si no se puede
  * decidir, no hay aviso.
  */
@@ -64,7 +64,7 @@ public class AvisoCierreService {
             }
             Periodo p = periodo.get();
             long cantidad = facturaRepository.contarPendientesCierre(p.desde(), p.hasta());
-            String enlace = "/facturas?estadoFE=pendiente_cierre&desdeCierre=" + p.desde() + "&hastaCierre=" + p.hasta();
+            String enlace = "/facturas/lista?estadoFE=pendiente_cierre&desdeCierre=" + p.desde() + "&hastaCierre=" + p.hasta();
             return Optional.of(new AvisoCierre(cantidad, p.desde(), p.hasta(), enlace));
         } catch (RuntimeException e) {
             log.warn("Panel de Facturación: no se pudo calcular el aviso de cierre ({})", e.getClass().getSimpleName());

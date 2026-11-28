@@ -584,7 +584,7 @@ function aplicarFiltros() {
     const estadoFEFilter = document.getElementById("estadoFEFilter").value;
     const isPaidFilter = document.getElementById("isPaidFilter").value;
 
-    let url = "/facturas?";
+    let url = "/facturas/lista?";
     const params = [];
 
     if (startDate) {
@@ -606,7 +606,7 @@ function aplicarFiltros() {
     if (params.length > 0) {
         url += params.join('&');
     } else {
-        url = "/facturas";
+        url = "/facturas/lista";
     }
 
     window.location.href = url;
@@ -618,7 +618,7 @@ function limpiarFiltros() {
     document.getElementById("statusFilter").value = '';
     document.getElementById("estadoFEFilter").value = '';
     document.getElementById("isPaidFilter").value = '';
-    window.location.href = "/facturas";
+    window.location.href = "/facturas/lista";
 }
 
 
