@@ -41,7 +41,6 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -57,7 +56,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -106,13 +105,8 @@ class RegimenParte2WebTest {
         }
 
         @Bean
-        java.time.Clock clock() {
-            return java.time.Clock.fixed(java.time.Instant.parse("2026-11-25T16:00:00Z"), java.time.ZoneId.of("America/Costa_Rica"));
-        }
-
-        @Bean
-        TopeComprasRtsViewController topeView(java.time.Clock clock) {
-            return new TopeComprasRtsViewController(clock);
+        TopeComprasRtsViewController topeView() {
+            return new TopeComprasRtsViewController();
         }
 
         @Bean
@@ -221,8 +215,9 @@ class RegimenParte2WebTest {
         mockMvc.perform(put("/api/tope-compras-rts/2030").with(user("admin")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"salarioBase\":1}")).andExpect(status().isNotFound());
 
-        mockMvc.perform(get("/configuracion/tope-compras-rts").with(user("admin"))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("tope-compras-rts.js")));
+        mockMvc.perform(get("/configuracion/tope-compras-rts").with(user("admin")))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/configuracion?tab=tope-compras-rts"));
     }
 
     @Test

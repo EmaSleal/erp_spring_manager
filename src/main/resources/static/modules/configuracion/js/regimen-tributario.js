@@ -272,19 +272,42 @@
         }
     }
 
-    doc.addEventListener('DOMContentLoaded', () => {
+    let inicializado = false;
+
+    function tabEstaActivo() {
+        const tabBtn = porId('regimen-tributario-tab');
+        if (tabBtn) return !!(tabBtn.classList && tabBtn.classList.contains('active'));
+        const panel = porId('regimen-tributario');
+        if (panel) return !!(panel.classList && panel.classList.contains('active'));
+        return !!porId('tablaRegimen');
+    }
+
+    function iniciarTab() {
         const tabla = porId('tablaRegimen');
         if (!tabla) return;
         puedeGestionar = tabla.getAttribute('data-puede-gestionar') === 'true';
         hoyActual = tabla.getAttribute('data-hoy');
-        const form = porId('formRegimen');
-        if (form) {
-            form.addEventListener('submit', guardar);
-            porId('btnNuevoRegimen').addEventListener('click', vaciarFormulario);
+        if (!inicializado) {
+            const form = porId('formRegimen');
+            if (form) {
+                form.addEventListener('submit', guardar);
+                const btnNuevo = porId('btnNuevoRegimen');
+                if (btnNuevo) btnNuevo.addEventListener('click', vaciarFormulario);
+            }
+            const botonVerificar = porId('btnVerificarHacienda');
+            if (botonVerificar) botonVerificar.addEventListener('click', verificar);
+            inicializado = true;
         }
-        const botonVerificar = porId('btnVerificarHacienda');
-        if (botonVerificar) botonVerificar.addEventListener('click', verificar);
         cargarVerificacion();
         cargar();
+    }
+
+    doc.addEventListener('DOMContentLoaded', () => {
+        if (tabEstaActivo()) iniciarTab();
+    });
+    doc.addEventListener('shown.bs.tab', (event) => {
+        if (event && event.target && event.target.id === 'regimen-tributario-tab') {
+            iniciarTab();
+        }
     });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -502,9 +502,9 @@ document.addEventListener('DOMContentLoaded', function() {
     Configuracion.sincronizarColorPicker('colorPrimario', 'colorPrimarioText');
     Configuracion.sincronizarColorPicker('colorSecundario', 'colorSecundarioText');
 
-    // Auto-ocultar alertas después de 5 segundos
+    // Auto-ocultar alertas descartables (flash) después de 5 segundos
     setTimeout(function() {
-        const alerts = document.querySelectorAll('.alert');
+        const alerts = document.querySelectorAll('.alert.alert-dismissible');
         alerts.forEach(alert => {
             try {
                 const bsAlert = new bootstrap.Alert(alert);

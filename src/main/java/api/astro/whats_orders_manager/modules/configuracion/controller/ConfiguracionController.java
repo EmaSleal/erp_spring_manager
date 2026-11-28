@@ -11,6 +11,7 @@ import api.astro.whats_orders_manager.modules.configuracion.service.Configuracio
 import api.astro.whats_orders_manager.shared.service.EmailService;
 import api.astro.whats_orders_manager.modules.configuracion.service.EmpresaService;
 import api.astro.whats_orders_manager.modules.configuracion.service.UbicacionService;
+import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +26,11 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Controlador para la gestión de Configuración del Sistema
@@ -42,12 +46,29 @@ import java.util.Optional;
 @Slf4j
 public class ConfiguracionController {
 
+    static final String TAB_EMPRESA = "empresa";
+    static final String TAB_PRESENTACIONES = "presentaciones";
+    static final String TAB_REGIMEN_TRIBUTARIO = "regimen-tributario";
+    static final String TAB_TOPE_COMPRAS_RTS = "tope-compras-rts";
+    static final Set<String> TABS_VALIDOS = Set.of(
+            TAB_EMPRESA,
+            "facturacion",
+            "email",
+            "parametros",
+            "notificaciones",
+            TAB_PRESENTACIONES,
+            TAB_REGIMEN_TRIBUTARIO,
+            TAB_TOPE_COMPRAS_RTS
+    );
+
     private final EmpresaService empresaService;
     private final ConfiguracionFacturacionService configuracionFacturacionService;
     private final ConfiguracionNotificacionesService configuracionNotificacionesService;
     private final EmailService emailService;
     private final UbicacionService ubicacionService;
     private final UsuarioService usuarioService;
+    private final PermisoService permisoService;
+    private final Clock clock;
     private final RecordatorioPagoScheduler recordatorioPagoScheduler;
 
     @Autowired
@@ -58,6 +79,8 @@ public class ConfiguracionController {
             EmailService emailService,
             UbicacionService ubicacionService,
             UsuarioService usuarioService,
+            PermisoService permisoService,
+            Clock clock,
             Optional<RecordatorioPagoScheduler> recordatorioPagoScheduler) {
         this.empresaService = empresaService;
         this.configuracionFacturacionService = configuracionFacturacionService;
@@ -65,73 +88,92 @@ public class ConfiguracionController {
         this.emailService = emailService;
         this.ubicacionService = ubicacionService;
         this.usuarioService = usuarioService;
+        this.permisoService = permisoService;
+        this.clock = clock;
         this.recordatorioPagoScheduler = recordatorioPagoScheduler.orElse(null);
     }
 
     /**
-     * Página principal de configuración
-     * Muestra tabs para: Empresa, Facturación, Usuarios, Notificaciones
-     * 
+     * Página principal de configuración.
+     * Unifica todos los tabs en /configuracion con soporte para ?tab=&lt;slug&gt;.
+     *
      * GET /configuracion
      */
     @GetMapping
-    @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'CONFIG_VER')")
+    @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'CONFIG_VER') "
+            + "or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TRIBUTARIO_GESTIONAR') "
+            + "or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')")
     public String index(@RequestParam(required = false) String tab, Model model, Authentication authentication) {
-        log.info("Accediendo a página de configuración - Tab: {}", tab != null ? tab : "empresa");
-
-        // Obtener empresa principal
-        Empresa empresa = empresaService.getEmpresaPrincipal();
-        model.addAttribute("empresa", empresa);
-        
-        // Obtener o crear configuración de facturación (para que esté disponible)
-        ConfiguracionFacturacion configuracion = configuracionFacturacionService.getOrCreateConfiguracion();
-        model.addAttribute("configuracion", configuracion);
-        
-        // Preview del número de factura
-        String previewNumero = configuracion.generarNumeroFactura();
-        model.addAttribute("previewNumero", previewNumero);
-        
-        // Obtener configuración de notificaciones (necesaria para el tab notificaciones)
-        ConfiguracionNotificaciones configuracionNotif = configuracionNotificacionesService.getOrCreateConfiguracion();
-        model.addAttribute("configuracionNotif", configuracionNotif);
-
-        // Catálogo de provincias para renderizado inicial del select
-        List<ProvinciaDTO> provincias = ubicacionService.obtenerProvincias();
-        model.addAttribute("provincias", provincias);
-        
-        // Tab activo (por defecto: empresa, o el que se pase por parámetro)
-        model.addAttribute("activeTab", tab != null ? tab : "empresa");
-        
+        String tabSolicitado = tab;
+        if ((tabSolicitado == null || tabSolicitado.isBlank()) && model.asMap().get("activeTab") instanceof String flashTab) {
+            tabSolicitado = flashTab;
+        }
+        String activeTab = resolverTabActivo(tabSolicitado, authentication);
+        log.info("Accediendo a página de configuración - Tab: {}", activeTab);
+        poblarModeloConfiguracion(model, activeTab);
         return "modules/configuracion/index";
     }
 
-    /**
-     * Vista de configuración de empresa (dentro del tab)
-     * 
-     * GET /configuracion/empresa
-     */
-    @GetMapping("/empresa")
-    public String empresaTab(Model model) {
-        log.info("Accediendo a tab de configuración de empresa");
-
+    private void poblarModeloConfiguracion(Model model, String activeTab) {
         Empresa empresa = empresaService.getEmpresaPrincipal();
         model.addAttribute("empresa", empresa);
-        
-        // Obtener o crear configuración de facturación (para que esté disponible)
+
         ConfiguracionFacturacion configuracion = configuracionFacturacionService.getOrCreateConfiguracion();
         model.addAttribute("configuracion", configuracion);
-        
-        // Preview del número de factura
+
         String previewNumero = configuracion.generarNumeroFactura();
         model.addAttribute("previewNumero", previewNumero);
 
-        List<ProvinciaDTO> provincias = ubicacionService.obtenerProvincias();
+        ConfiguracionNotificaciones configuracionNotif = configuracionNotificacionesService.getOrCreateConfiguracion();
+        model.addAttribute("configuracionNotif", configuracionNotif);
 
+        List<ProvinciaDTO> provincias = ubicacionService.obtenerProvincias();
         model.addAttribute("provincias", provincias);
-        
-        model.addAttribute("activeTab", "empresa");
-        
-        return "modules/configuracion/index";
+
+        LocalDate hoy = LocalDate.now(clock);
+        model.addAttribute("hoy", hoy.toString());
+        model.addAttribute("anio", hoy.getYear());
+        model.addAttribute("activeTab", activeTab);
+    }
+
+    private String resolverTabActivo(String tab, Authentication authentication) {
+        if (tab == null || tab.isBlank()) {
+            return TAB_EMPRESA;
+        }
+        String candidato = tab.trim();
+        if (!TABS_VALIDOS.contains(candidato)) {
+            return TAB_EMPRESA;
+        }
+        if (!puedeAccederATab(candidato, authentication)) {
+            return TAB_EMPRESA;
+        }
+        return candidato;
+    }
+
+    private boolean puedeAccederATab(String tab, Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        String email = authentication.getName();
+        return switch (tab) {
+            case TAB_PRESENTACIONES -> authentication.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+            case TAB_REGIMEN_TRIBUTARIO -> permisoService.tienePermisoPorCodigo(email, "REGIMEN_TRIBUTARIO_GESTIONAR")
+                    || permisoService.tienePermisoPorCodigo(email, "CONFIG_VER");
+            case TAB_TOPE_COMPRAS_RTS -> permisoService.tienePermisoPorCodigo(email, "REGIMEN_TOPE_COMPRAS_GESTIONAR");
+            default -> true;
+        };
+    }
+
+    /**
+     * Subruta compatible de configuración de empresa.
+     *
+     * GET /configuracion/empresa
+     */
+    @GetMapping("/empresa")
+    public String empresaTab() {
+        log.info("Redirigiendo /configuracion/empresa al tab empresa");
+        return "redirect:/configuracion?tab=empresa";
     }
 
     /**
@@ -345,29 +387,14 @@ public class ConfiguracionController {
     // ==================== FACTURACIÓN ====================
 
     /**
-     * Vista de configuración de facturación (dentro del tab)
-     * 
+     * Subruta compatible de configuración de facturación.
+     *
      * GET /configuracion/facturacion
      */
     @GetMapping("/facturacion")
-    public String facturacionTab(Model model) {
-        log.info("Accediendo a tab de configuración de facturación");
-
-        // Obtener empresa principal
-        Empresa empresa = empresaService.getEmpresaPrincipal();
-        model.addAttribute("empresa", empresa);
-        
-        // Obtener o crear configuración de facturación
-        ConfiguracionFacturacion configuracion = configuracionFacturacionService.getOrCreateConfiguracion();
-        model.addAttribute("configuracion", configuracion);
-        
-        // Preview del número de factura
-        String previewNumero = configuracion.generarNumeroFactura();
-        model.addAttribute("previewNumero", previewNumero);
-        
-        model.addAttribute("activeTab", "facturacion");
-        
-        return "modules/configuracion/index";
+    public String facturacionTab() {
+        log.info("Redirigiendo /configuracion/facturacion al tab facturacion");
+        return "redirect:/configuracion?tab=facturacion";
     }
 
     /**
@@ -387,7 +414,7 @@ public class ConfiguracionController {
             log.error("Errores de validación al guardar configuración de facturación");
             redirectAttributes.addFlashAttribute("error", "Por favor corrige los errores en el formulario");
             redirectAttributes.addFlashAttribute("activeTab", "facturacion");
-            return "redirect:/configuracion/facturacion";
+            return "redirect:/configuracion?tab=facturacion";
         }
         
         try {
@@ -410,7 +437,7 @@ public class ConfiguracionController {
             redirectAttributes.addFlashAttribute("activeTab", "facturacion");
         }
         
-        return "redirect:/configuracion/facturacion";
+        return "redirect:/configuracion?tab=facturacion";
     }
 
     /**
@@ -439,22 +466,14 @@ public class ConfiguracionController {
     // ==================== NOTIFICACIONES ====================
 
     /**
-     * Vista de configuración de notificaciones
-     * 
+     * Subruta compatible de configuración de notificaciones.
+     *
      * GET /configuracion/notificaciones
      */
     @GetMapping("/notificaciones")
-    public String notificaciones(Model model) {
-        log.info("Accediendo a configuración de notificaciones");
-
-        // Obtener o crear configuración de notificaciones
-        ConfiguracionNotificaciones configuracion = configuracionNotificacionesService.getOrCreateConfiguracion();
-        model.addAttribute("configuracionNotif", configuracion);
-        
-        // Tab activo
-        model.addAttribute("activeTab", "notificaciones");
-        
-        return "modules/configuracion/index";
+    public String notificaciones() {
+        log.info("Redirigiendo /configuracion/notificaciones al tab notificaciones");
+        return "redirect:/configuracion?tab=notificaciones";
     }
 
     /**

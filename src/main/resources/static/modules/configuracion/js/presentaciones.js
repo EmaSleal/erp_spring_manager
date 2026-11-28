@@ -8,6 +8,7 @@ const PRES_API = '/api/configuracion/presentaciones';
 let presentaciones = [];
 let unidadesFe = [];
 let presModal = null;
+let presInicializado = false;
 
 function presEl(id) {
     return document.getElementById(id);
@@ -163,16 +164,50 @@ async function guardarPresentacion() {
     }
 }
 
-function presIniciar() {
+function presEstaActivo() {
+    const tabBtn = presEl('presentaciones-tab');
+    if (tabBtn) return !!(tabBtn.classList && tabBtn.classList.contains('active'));
+    const panel = presEl('presentaciones');
+    if (panel) return !!(panel.classList && panel.classList.contains('active'));
+    return !!presEl('tablaPresentaciones');
+}
+
+function presAsegurarListeners() {
+    if (presInicializado) return;
+    if (!presEl('tablaPresentaciones')) return;
     const modalEl = presEl('presentacionModal');
-    if (modalEl && typeof bootstrap !== 'undefined') presModal = new bootstrap.Modal(modalEl);
-    presEl('btnNuevaPresentacion').addEventListener('click', () => abrirPresentacion(null));
-    presEl('btnGuardarPresentacion').addEventListener('click', guardarPresentacion);
-    presEl('presentacionEmpacado').addEventListener('change', actualizarUnidadFeVisible);
-    cargarUnidadesFe();
+    if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        presModal = typeof bootstrap.Modal.getOrCreateInstance === 'function'
+            ? bootstrap.Modal.getOrCreateInstance(modalEl)
+            : new bootstrap.Modal(modalEl);
+    }
+    const btnNueva = presEl('btnNuevaPresentacion');
+    if (btnNueva) btnNueva.addEventListener('click', () => abrirPresentacion(null));
+    const btnGuardar = presEl('btnGuardarPresentacion');
+    if (btnGuardar) btnGuardar.addEventListener('click', guardarPresentacion);
+    const chkEmpacado = presEl('presentacionEmpacado');
+    if (chkEmpacado) chkEmpacado.addEventListener('change', actualizarUnidadFeVisible);
+    presInicializado = true;
+}
+
+function presIniciar() {
+    if (!presEl('tablaPresentaciones')) return;
+    presAsegurarListeners();
+    if (!unidadesFe.length) {
+        cargarUnidadesFe();
+    }
     cargarPresentaciones();
 }
 
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-    document.addEventListener('DOMContentLoaded', presIniciar);
+    document.addEventListener('DOMContentLoaded', () => {
+        if (presEstaActivo()) {
+            presIniciar();
+        }
+    });
+    document.addEventListener('shown.bs.tab', (event) => {
+        if (event && event.target && event.target.id === 'presentaciones-tab') {
+            presIniciar();
+        }
+    });
 }

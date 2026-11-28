@@ -63,6 +63,7 @@
                         <button class="nav-link" 
                                 th:classappend="${activeTab == 'empresa' or activeTab == null} ? 'active' : ''"
                                 id="empresa-tab" 
+                                data-tab-slug="empresa"
                                 data-bs-toggle="tab" 
                                 data-bs-target="#empresa" 
                                 type="button" 
@@ -78,6 +79,7 @@
                         <button class="nav-link" 
                                 th:classappend="${activeTab == 'facturacion'} ? 'active' : ''"
                                 id="facturacion-tab" 
+                                data-tab-slug="facturacion"
                                 data-bs-toggle="tab" 
                                 data-bs-target="#facturacion" 
                                 type="button" 
@@ -93,6 +95,7 @@
                         <button class="nav-link" 
                                 th:classappend="${activeTab == 'email'} ? 'active' : ''"
                                 id="tab-email-smtp" 
+                                data-tab-slug="email"
                                 data-bs-toggle="tab" 
                                 data-bs-target="#content-email-smtp" 
                                 type="button" 
@@ -108,6 +111,7 @@
                         <button class="nav-link" 
                                 th:classappend="${activeTab == 'parametros'} ? 'active' : ''"
                                 id="parametros-tab" 
+                                data-tab-slug="parametros"
                                 data-bs-toggle="tab" 
                                 data-bs-target="#parametros" 
                                 type="button" 
@@ -123,6 +127,7 @@
                         <button class="nav-link" 
                                 th:classappend="${activeTab == 'notificaciones'} ? 'active' : ''"
                                 id="notificaciones-tab" 
+                                data-tab-slug="notificaciones"
                                 data-bs-toggle="tab" 
                                 data-bs-target="#notificaciones" 
                                 type="button" 
@@ -133,36 +138,53 @@
                         </button>
                     </li>
 
-                    <!-- Enlace a mantenimiento de Presentaciones (página aparte) -->
+                    <!-- Tab Presentaciones -->
                     <li class="nav-item" role="presentation" sec:authorize="hasRole('ADMIN')">
-                        <a class="nav-link" th:href="@{/configuracion/presentaciones}">
-                            <i class="fas fa-box me-2"></i> Presentaciones
-                        </a>
-                    </li>
-
-                    <!-- Enlace a Régimen tributario con vigencia (página aparte, T-056) -->
-                    <li class="nav-item" role="presentation">
-                        <a class="nav-link" th:href="@{/configuracion/regimen-tributario}">
-                            <i class="fas fa-balance-scale me-2"></i> Régimen tributario
-                        </a>
-                    </li>
-
-                    <!-- Enlace al tope de compras del RTS (página aparte, T-056) -->
-                    <li class="nav-item" role="presentation" sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')">
-                        <a class="nav-link" th:href="@{/configuracion/tope-compras-rts}">
-                            <i class="fas fa-chart-line me-2"></i> Tope de compras del RTS
-                        </a>
-                    </li>
-
-                    <!-- Tab Usuarios (Próximamente) -->
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link disabled" 
-                                id="usuarios-tab" 
-                                type="button" 
+                        <button class="nav-link"
+                                th:classappend="${activeTab == 'presentaciones'} ? 'active' : ''"
+                                id="presentaciones-tab"
+                                data-tab-slug="presentaciones"
+                                data-bs-toggle="tab"
+                                data-bs-target="#presentaciones"
+                                type="button"
                                 role="tab"
-                                disabled>
-                            <i class="fas fa-users me-2"></i> Usuarios
-                            <span class="badge bg-secondary ms-1">Próximo</span>
+                                aria-controls="presentaciones"
+                                th:attr="aria-selected=${activeTab == 'presentaciones'}">
+                            <i class="fas fa-box me-2"></i> Presentaciones
+                        </button>
+                    </li>
+
+                    <!-- Tab Régimen tributario -->
+                    <li class="nav-item" role="presentation"
+                        sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TRIBUTARIO_GESTIONAR') or @permisoService.tienePermisoPorCodigo(#authentication.name, 'CONFIG_VER')">
+                        <button class="nav-link"
+                                th:classappend="${activeTab == 'regimen-tributario'} ? 'active' : ''"
+                                id="regimen-tributario-tab"
+                                data-tab-slug="regimen-tributario"
+                                data-bs-toggle="tab"
+                                data-bs-target="#regimen-tributario"
+                                type="button"
+                                role="tab"
+                                aria-controls="regimen-tributario"
+                                th:attr="aria-selected=${activeTab == 'regimen-tributario'}">
+                            <i class="fas fa-balance-scale me-2"></i> Régimen tributario
+                        </button>
+                    </li>
+
+                    <!-- Tab Tope de compras del RTS -->
+                    <li class="nav-item" role="presentation"
+                        sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')">
+                        <button class="nav-link"
+                                th:classappend="${activeTab == 'tope-compras-rts'} ? 'active' : ''"
+                                id="tope-compras-rts-tab"
+                                data-tab-slug="tope-compras-rts"
+                                data-bs-toggle="tab"
+                                data-bs-target="#tope-compras-rts"
+                                type="button"
+                                role="tab"
+                                aria-controls="tope-compras-rts"
+                                th:attr="aria-selected=${activeTab == 'tope-compras-rts'}">
+                            <i class="fas fa-chart-line me-2"></i> Tope de compras del RTS
                         </button>
                     </li>
 
@@ -227,16 +249,40 @@
                         
                     </div>
 
-                    <!-- Contenido Tab Usuarios (Placeholder) -->
-                    <div class="tab-pane fade" 
-                         id="usuarios" 
-                         role="tabpanel" 
-                         aria-labelledby="usuarios-tab">
-                        <div class="text-center py-5">
-                            <i class="fas fa-users fa-4x text-muted mb-3"></i>
-                            <h4 class="text-muted">Gestión de Usuarios</h4>
-                            <p class="text-muted">Esta sección estará disponible en Sprint 4 - Fase 4</p>
-                        </div>
+                    <!-- Contenido Tab Presentaciones -->
+                    <div class="tab-pane fade"
+                         sec:authorize="hasRole('ADMIN')"
+                         th:classappend="${activeTab == 'presentaciones'} ? 'show active' : ''"
+                         id="presentaciones"
+                         role="tabpanel"
+                         aria-labelledby="presentaciones-tab">
+
+                        <div th:replace="~{modules/configuracion/presentaciones :: presentacionesTab}"></div>
+
+                    </div>
+
+                    <!-- Contenido Tab Régimen tributario -->
+                    <div class="tab-pane fade"
+                         sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TRIBUTARIO_GESTIONAR') or @permisoService.tienePermisoPorCodigo(#authentication.name, 'CONFIG_VER')"
+                         th:classappend="${activeTab == 'regimen-tributario'} ? 'show active' : ''"
+                         id="regimen-tributario"
+                         role="tabpanel"
+                         aria-labelledby="regimen-tributario-tab">
+
+                        <div th:replace="~{modules/configuracion/regimen-tributario :: regimenTributarioTab}"></div>
+
+                    </div>
+
+                    <!-- Contenido Tab Tope de compras del RTS -->
+                    <div class="tab-pane fade"
+                         sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')"
+                         th:classappend="${activeTab == 'tope-compras-rts'} ? 'show active' : ''"
+                         id="tope-compras-rts"
+                         role="tabpanel"
+                         aria-labelledby="tope-compras-rts-tab">
+
+                        <div th:replace="~{modules/configuracion/tope-compras-rts :: topeComprasRtsTab}"></div>
+
                     </div>
 
                 </div>
@@ -246,16 +292,30 @@
         </div>
     </main>
 
+    <!-- Modal de Presentaciones (fuera de .tab-content para evitar conflictos de stacking context) -->
+    <th:block sec:authorize="hasRole('ADMIN')">
+        <div th:replace="~{modules/configuracion/presentaciones :: presentacionModal}"></div>
+    </th:block>
+
+    <!-- Contenedor único de toasts para Configuración -->
+    <div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1100;"></div>
+
     <!-- Scripts -->
     <div th:replace="~{shared/layout :: scripts}"></div>
     
     <!-- JS específico de configuración -->
     <script th:src="@{/modules/configuracion/js/configuration.js}"></script>
+    <script th:src="@{/modules/configuracion/js/configuracion-tabs.js}"></script>
     <script th:src="@{/modules/configuracion/js/configuracion-empresa.js}"></script>
     <script th:src="@{/shared/js/ubicacion.js}"></script>
     <script th:src="@{/modules/configuracion/js/pdf-rts-textos.js}"></script>
     <script th:src="@{/modules/configuracion/js/configuracion-facturacion.js}"></script>
     <script th:src="@{/modules/configuracion/js/configuracion-email.js}"></script>
     <script th:src="@{/modules/configuracion/js/configuracion-parametros.js}"></script>
+    <script sec:authorize="hasRole('ADMIN')" th:src="@{/modules/configuracion/js/presentaciones.js}"></script>
+    <script sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TRIBUTARIO_GESTIONAR') or @permisoService.tienePermisoPorCodigo(#authentication.name, 'CONFIG_VER')"
+            th:src="@{/modules/configuracion/js/regimen-tributario.js}"></script>
+    <script sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')"
+            th:src="@{/modules/configuracion/js/tope-compras-rts.js}"></script>
 </body>
 </html>
