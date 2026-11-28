@@ -266,12 +266,36 @@
         }
     }
 
-    doc.addEventListener('DOMContentLoaded', () => {
+    let inicializado = false;
+
+    function tabEstaActivo() {
+        const tabBtn = porId('tope-compras-rts-tab');
+        if (tabBtn) return !!(tabBtn.classList && tabBtn.classList.contains('active'));
+        const panel = porId('tope-compras-rts');
+        if (panel) return !!(panel.classList && panel.classList.contains('active'));
+        return !!porId('tablaTope');
+    }
+
+    function iniciarTab() {
         const tabla = porId('tablaTope');
         if (!tabla) return;
         anioActual = tabla.getAttribute('data-anio');
-        porId('formTope').addEventListener('submit', guardar);
-        porId('btnNuevoTope').addEventListener('click', vaciarFormulario);
+        if (!inicializado) {
+            const form = porId('formTope');
+            if (form) form.addEventListener('submit', guardar);
+            const btnNuevo = porId('btnNuevoTope');
+            if (btnNuevo) btnNuevo.addEventListener('click', vaciarFormulario);
+            inicializado = true;
+        }
         cargar();
+    }
+
+    doc.addEventListener('DOMContentLoaded', () => {
+        if (tabEstaActivo()) iniciarTab();
+    });
+    doc.addEventListener('shown.bs.tab', (event) => {
+        if (event && event.target && event.target.id === 'tope-compras-rts-tab') {
+            iniciarTab();
+        }
     });
 })(typeof window !== 'undefined' ? window : globalThis);

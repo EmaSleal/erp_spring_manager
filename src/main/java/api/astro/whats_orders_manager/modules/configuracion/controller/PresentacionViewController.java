@@ -19,7 +19,7 @@ public class PresentacionViewController {
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public String listar() {
-        log.info("GET /configuracion/presentaciones");
-        return "modules/configuracion/presentaciones";
+        log.info("GET /configuracion/presentaciones -> redirigiendo a tab presentaciones");
+        return "redirect:/configuracion?tab=presentaciones";
     }
 }

@@ -33,17 +33,12 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -59,7 +54,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -105,13 +100,8 @@ class RegimenTributarioWebTest {
         }
 
         @Bean
-        Clock clock() {
-            return Clock.fixed(Instant.parse("2026-11-25T16:00:00Z"), ZoneId.of("America/Costa_Rica"));
-        }
-
-        @Bean
-        RegimenTributarioViewController regimenViewController(Clock clock) {
-            return new RegimenTributarioViewController(clock);
+        RegimenTributarioViewController regimenViewController() {
+            return new RegimenTributarioViewController();
         }
 
         @Bean
@@ -195,12 +185,14 @@ class RegimenTributarioWebTest {
     }
 
     @Test
-    @DisplayName("con CONFIG_VER se puede leer el historial, el vigente y la pantalla, pero no escribir")
+    @DisplayName("con CONFIG_VER se puede leer el historial, el vigente y la subruta redirige al tab, pero no escribir")
     void configVer_lee() throws Exception {
         when(servicio.historial()).thenReturn(List.of());
         mockMvc.perform(get("/api/regimen-tributario").with(user("lector"))).andExpect(status().isOk());
         mockMvc.perform(get("/api/regimen-tributario/vigente").with(user("lector"))).andExpect(status().isOk());
-        mockMvc.perform(get("/configuracion/regimen-tributario").with(user("lector"))).andExpect(status().isOk());
+        mockMvc.perform(get("/configuracion/regimen-tributario").with(user("lector")))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/configuracion?tab=regimen-tributario"));
         mockMvc.perform(delete("/api/regimen-tributario/3").with(user("lector")).with(csrf())).andExpect(status().isForbidden());
     }
 
@@ -319,22 +311,16 @@ class RegimenTributarioWebTest {
         mockMvc.perform(delete("/api/regimen-tributario/2").with(user("admin")).with(csrf())).andExpect(status().isConflict());
     }
 
-    // ── Pantalla ─────────────────────────────────────────────────────────────
+    // ── Subruta compatible (T-060) ───────────────────────────────────────────
 
     @Test
-    @DisplayName("la pantalla tiene la tabla del historial, el formulario, el script propio y no usa innerHTML")
+    @DisplayName("la subruta /configuracion/regimen-tributario redirige al tab unificado en /configuracion")
     void pantalla() throws Exception {
         mockMvc.perform(get("/configuracion/regimen-tributario").with(user("admin")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Régimen tributario")))
-                .andExpect(content().string(containsString("id=\"tablaRegimen\"")))
-                .andExpect(content().string(containsString("id=\"formRegimen\"")))
-                .andExpect(content().string(containsString("regimen-tributario.js")))
-                .andExpect(content().string(containsString("data-puede-gestionar=\"true\"")))
-                .andExpect(content().string(containsString("data-hoy=\"2026-11-25\"")))
-                .andExpect(content().string(not(containsString("innerHTML"))));
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/configuracion?tab=regimen-tributario"));
         mockMvc.perform(get("/configuracion/regimen-tributario").with(user("lector")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("data-puede-gestionar=\"false\"")));
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/configuracion?tab=regimen-tributario"));
     }
 }
