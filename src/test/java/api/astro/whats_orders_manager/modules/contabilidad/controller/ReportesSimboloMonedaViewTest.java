@@ -37,6 +37,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -193,5 +194,93 @@ class ReportesSimboloMonedaViewTest {
         String html = render("/contabilidad/reportes/estado-resultados?fechaInicio=2026-10-01&fechaFin=2026-10-31");
 
         assertThat(html).contains("€10.00").doesNotContain("₡10.00");
+    }
+
+    @Test
+    @DisplayName("balance general: muestra resultados de ejercicios anteriores y utilidad del ejercicio en Patrimonio")
+    void balanceGeneral_muestraResultadosAnterioresYUtilidadEnPatrimonio() throws Exception {
+        Map<String, Object> balance = new HashMap<>();
+        balance.put("activos", List.of(linea("1.1.02", "120000.00")));
+        balance.put("pasivos", List.of());
+        balance.put("capital", List.of());
+        balance.put("totalActivos", new BigDecimal("120000.00"));
+        balance.put("totalPasivos", BigDecimal.ZERO);
+        balance.put("totalCapital", BigDecimal.ZERO);
+        balance.put("resultadosAnterioresSinCerrar", new BigDecimal("70000.00"));
+        balance.put("utilidadEjercicio", new BigDecimal("50000.00"));
+        balance.put("totalPasivosCapital", new BigDecimal("120000.00"));
+        when(calculo.generarBalanceGeneral(LocalDate.of(2027, 6, 30))).thenReturn(balance);
+
+        String html = render("/contabilidad/reportes/balance-general?fecha=2027-06-30");
+
+        assertThat(html)
+                .contains("id=\"fila-resultados-anteriores\"")
+                .contains("Resultados de ejercicios anteriores sin cerrar")
+                .contains("₡70,000.00")
+                .contains("id=\"fila-utilidad-ejercicio\"")
+                .contains("Utilidad (pérdida) del ejercicio")
+                .contains("₡50,000.00")
+                .contains("id=\"total-patrimonio\">₡120,000.00</span>")
+                .contains("id=\"ecuacion-patrimonio\">₡120,000.00</div>");
+    }
+
+    @Test
+    @DisplayName("balance general: oculta la línea de ejercicios anteriores cuando su saldo es cero")
+    void balanceGeneral_ocultaResultadosAnterioresCuandoEsCero() throws Exception {
+        Map<String, Object> balance = new HashMap<>();
+        balance.put("activos", List.of(linea("1.1.02", "120000.00")));
+        balance.put("pasivos", List.of());
+        balance.put("capital", List.of(linea("3.2.01", "70000.00")));
+        balance.put("totalActivos", new BigDecimal("120000.00"));
+        balance.put("totalPasivos", BigDecimal.ZERO);
+        balance.put("totalCapital", new BigDecimal("70000.00"));
+        balance.put("resultadosAnterioresSinCerrar", new BigDecimal("0.00"));
+        balance.put("utilidadEjercicio", new BigDecimal("50000.00"));
+        balance.put("totalPasivosCapital", new BigDecimal("120000.00"));
+        when(calculo.generarBalanceGeneral(LocalDate.of(2027, 6, 30))).thenReturn(balance);
+
+        String html = render("/contabilidad/reportes/balance-general?fecha=2027-06-30");
+
+        assertThat(html)
+                .doesNotContain("fila-resultados-anteriores")
+                .doesNotContain("Resultados de ejercicios anteriores sin cerrar")
+                .contains("id=\"fila-utilidad-ejercicio\"")
+                .contains("Utilidad (pérdida) del ejercicio")
+                .contains("₡50,000.00")
+                .contains("₡70,000.00")
+                .contains("id=\"total-patrimonio\">₡120,000.00</span>");
+    }
+
+    @Test
+    @DisplayName("API balance general expone ambos resultados y estado de resultados mantiene contrato")
+    void apiBalanceGeneralYEstadoResultados_mantienenContratoEsperado() throws Exception {
+        Map<String, Object> balance = new HashMap<>();
+        balance.put("totalActivos", new BigDecimal("120000.00"));
+        balance.put("totalPasivos", BigDecimal.ZERO);
+        balance.put("totalCapital", BigDecimal.ZERO);
+        balance.put("resultadosAnterioresSinCerrar", new BigDecimal("70000.00"));
+        balance.put("utilidadEjercicio", new BigDecimal("50000.00"));
+        balance.put("totalPasivosCapital", new BigDecimal("120000.00"));
+        when(calculo.generarBalanceGeneral(LocalDate.of(2027, 6, 30))).thenReturn(balance);
+
+        mockMvc.perform(get("/contabilidad/reportes/api/balance-general?fecha=2027-06-30").with(user("conta")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultadosAnterioresSinCerrar").value(70000.00))
+                .andExpect(jsonPath("$.utilidadEjercicio").value(50000.00))
+                .andExpect(jsonPath("$.totalPasivosCapital").value(120000.00));
+
+        Map<String, Object> estado = new HashMap<>();
+        estado.put("totalIngresos", new BigDecimal("50000.00"));
+        estado.put("totalEgresos", BigDecimal.ZERO);
+        estado.put("utilidad", new BigDecimal("50000.00"));
+        when(calculo.generarEstadoResultados(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 6, 30)))
+                .thenReturn(estado);
+
+        mockMvc.perform(get("/contabilidad/reportes/api/estado-resultados?fechaInicio=2027-01-01&fechaFin=2027-06-30")
+                        .with(user("conta")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalIngresos").value(50000.00))
+                .andExpect(jsonPath("$.totalEgresos").value(0))
+                .andExpect(jsonPath("$.utilidad").value(50000.00));
     }
 }
