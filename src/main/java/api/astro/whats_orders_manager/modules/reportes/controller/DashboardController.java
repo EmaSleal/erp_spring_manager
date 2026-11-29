@@ -197,11 +197,11 @@ public class DashboardController {
                 esAdmin || esUser || esVendedor || esVisualizador
         ));
 
-        // Facturas (todos pueden ver)
+        // Facturación (todos pueden ver)
         modulos.add(crearModulo(
-                "Facturas",
-                "Gestión de facturas",
-                "fas fa-file-invoice-dollar",
+                "Facturación",
+                "Panel operativo, facturas, comprobantes y pagos",
+                "fas fa-file-invoice",
                 "var(--module-facturas)",
                 "/facturas",
                 true,

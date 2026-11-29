@@ -41,6 +41,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -335,5 +336,75 @@ class FacturacionInicioViewTest {
     void regimen_nulo() throws Exception {
         when(regimenPanelService.obtener()).thenReturn(null);
         assertThat(html("gerente", "GERENTE")).doesNotContain("id=\"regimen-tope\"");
+    }
+
+    // ── T-061 (review 1): compatibilidad de enlaces previos con filtros del listado ──
+
+    @Test
+    @DisplayName("T-061: /facturas y /facturas/ con estadoFE redirigen 302 a /facturas/lista sin consultar servicios del panel")
+    void compatibilidad_estadoFeRedirigeALista() throws Exception {
+        mvc.perform(get("/facturas").param("estadoFE", "sin_fe").with(user("gerente").roles("USER")))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/facturas/lista?estadoFE=sin_fe"));
+        mvc.perform(get("/facturas/").param("estadoFE", "sin_fe").with(user("gerente").roles("USER")))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/facturas/lista?estadoFE=sin_fe"));
+        verifyNoInteractions(panelService, regimenPanelService);
+    }
+
+    @Test
+    @DisplayName("T-061: /facturas con sustitutaPendiente o clienteId redirige 302 a /facturas/lista")
+    void compatibilidad_sustitutaYClienteIdRedirigenALista() throws Exception {
+        mvc.perform(get("/facturas").param("sustitutaPendiente", "true").with(user("gerente").roles("USER")))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/facturas/lista?sustitutaPendiente=true"));
+        mvc.perform(get("/facturas").param("clienteId", "8").with(user("gerente").roles("USER")))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/facturas/lista?clienteId=8"));
+        verifyNoInteractions(panelService, regimenPanelService);
+    }
+
+    @Test
+    @DisplayName("T-061: /facturas con combinación de parámetros del listado conserva toda la query string")
+    void compatibilidad_combinacionDeParametrosConservaConsulta() throws Exception {
+        mvc.perform(get("/facturas")
+                        .param("estadoFE", "sin_fe")
+                        .param("page", "2")
+                        .param("size", "20")
+                        .param("sortBy", "fechaEmision")
+                        .param("sortDir", "asc")
+                        .with(user("gerente").roles("USER")))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/facturas/lista?estadoFE=sin_fe&page=2&size=20&sortBy=fechaEmision&sortDir=asc"));
+        verifyNoInteractions(panelService, regimenPanelService);
+    }
+
+    @Test
+    @DisplayName("T-061: valores con espacios o caracteres especiales se codifican una sola vez sin romper ni inyectar headers")
+    void compatibilidad_codificacionSeguraSinDobleEncoding() throws Exception {
+        mvc.perform(get("/facturas")
+                        .param("status", "en proceso")
+                        .param("estadoFE", "100%&{x}\r\n")
+                        .with(user("gerente").roles("USER")))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/facturas/lista?status=en%20proceso&estadoFE=100%25%26%7Bx%7D%0D%0A"));
+        verifyNoInteractions(panelService, regimenPanelService);
+    }
+
+    @Test
+    @DisplayName("T-061: parámetros ajenos al listado no redirigen y renderizan 200 el panel operativo")
+    void compatibilidad_parametroAjenoMuestraPanel() throws Exception {
+        MvcResult r = mvc.perform(get("/facturas").param("ajeno", "1").with(user("gerente").roles("USER")))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(r.getResponse().getContentAsString()).contains("module-facturas-scope", "id=\"panel-accesos\"");
+    }
+
+    @Test
+    @DisplayName("T-061: sin FACTURA_VER responde 403 incluso cuando llegan parámetros del listado")
+    void compatibilidad_sinPermisoConParametrosResponde403() throws Exception {
+        mvc.perform(get("/facturas").param("estadoFE", "sin_fe").with(user("otro").roles("USER")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(panelService, regimenPanelService);
     }
 }
