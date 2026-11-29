@@ -88,8 +88,8 @@ public class SecurityConfig {
                         .requestMatchers("/productos/form", "/productos/form/**", "/productos/save", "/productos/delete/**")
                             .hasAnyRole("ADMIN", "USER")
                         
-                        // Facturas - Todos pueden ver lista, solo ADMIN/USER/VENDEDOR pueden crear/editar
-                        .requestMatchers("/facturas", "/facturas/", "/facturas/ver/**").hasAnyRole("ADMIN", "USER", "VENDEDOR", "VISUALIZADOR")
+                        // Facturas - Todos pueden ver panel y lista, solo ADMIN/USER/VENDEDOR pueden crear/editar
+                        .requestMatchers("/facturas", "/facturas/", "/facturas/lista", "/facturas/inicio", "/facturas/ver/**").hasAnyRole("ADMIN", "USER", "VENDEDOR", "VISUALIZADOR")
                         .requestMatchers("/facturas/form", "/facturas/form/**", "/facturas/editar/**", "/facturas/save")
                             .hasAnyRole("ADMIN", "USER", "VENDEDOR")
                         .requestMatchers("/facturas/delete/**", "/facturas/anular/**")

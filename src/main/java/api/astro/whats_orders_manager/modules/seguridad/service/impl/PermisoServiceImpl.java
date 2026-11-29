@@ -313,6 +313,8 @@ public class PermisoServiceImpl implements PermisoService {
         
         // Facturación
         mapa.put("/facturas", Permiso.FACTURA_VER);
+        mapa.put("/facturas/lista", Permiso.FACTURA_VER);
+        mapa.put("/facturas/inicio", Permiso.FACTURA_VER);
         mapa.put("/facturas/crear", Permiso.FACTURA_CREAR);
         mapa.put("/facturas/editar", Permiso.FACTURA_EDITAR);
         mapa.put("/facturas/eliminar", Permiso.FACTURA_ELIMINAR);

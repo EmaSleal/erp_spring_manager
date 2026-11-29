@@ -127,7 +127,7 @@ class FacturaAnularPermisoTest {
         mockMvc.perform(post("/facturas/anular/7").param("motivo", "prueba")
                         .with(user("gerente").roles("ADMIN")))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/facturas"));
+                .andExpect(redirectedUrl("/facturas/lista"));
 
         verify(facturaService).anular(7, "prueba");
         verify(permisoService, never()).tienePermisoPorCodigo("gerente", "FACTURA_ELIMINAR");

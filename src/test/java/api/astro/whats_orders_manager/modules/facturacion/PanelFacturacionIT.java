@@ -214,7 +214,7 @@ class PanelFacturacionIT {
     }
 
     private String pagina() throws Exception {
-        return mockMvc.perform(get("/facturas/inicio").with(user("gerente").roles("USER")))
+        return mockMvc.perform(get("/facturas").with(user("gerente").roles("USER")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
@@ -323,7 +323,7 @@ class PanelFacturacionIT {
         for (AmbienteHacienda activo : new AmbienteHacienda[]{AmbienteHacienda.SANDBOX, AmbienteHacienda.PRODUCCION, null}) {
             activar(activo);
             long contador = panelService.obtener().contadores().sinComprobante();
-            var modelo = mockMvc.perform(get("/facturas").param("estadoFE", "sin_fe").with(user("gerente").roles("USER")))
+            var modelo = mockMvc.perform(get("/facturas/lista").param("estadoFE", "sin_fe").with(user("gerente").roles("USER")))
                     .andExpect(status().isOk()).andReturn().getModelAndView().getModel();
             assertThat(contador).as("contador con %s", activo).isEqualTo(2);
             assertThat(((Number) modelo.get("totalItems")).longValue()).as("listado con %s", activo).isEqualTo(contador);
@@ -346,7 +346,7 @@ class PanelFacturacionIT {
         for (AmbienteHacienda activo : new AmbienteHacienda[]{AmbienteHacienda.SANDBOX, AmbienteHacienda.PRODUCCION, null}) {
             activar(activo);
             long contador = panelService.obtener().contadores().sinComprobante();
-            var modelo = mockMvc.perform(get("/facturas").param("estadoFE", "sin_fe").with(user("gerente").roles("USER")))
+            var modelo = mockMvc.perform(get("/facturas/lista").param("estadoFE", "sin_fe").with(user("gerente").roles("USER")))
                     .andExpect(status().isOk()).andReturn().getModelAndView().getModel();
             assertThat(contador).as("contador con %s", activo).isEqualTo(1);
             assertThat(((Number) modelo.get("totalItems")).longValue()).as("listado con %s", activo).isEqualTo(1);
@@ -419,7 +419,7 @@ class PanelFacturacionIT {
         for (AmbienteHacienda activo : new AmbienteHacienda[]{AmbienteHacienda.SANDBOX, AmbienteHacienda.PRODUCCION, null}) {
             activar(activo);
             long contador = panelService.obtener().contadores().anuladasSinSustituta();
-            var res = mockMvc.perform(get("/facturas").param("sustitutaPendiente", "true")
+            var res = mockMvc.perform(get("/facturas/lista").param("sustitutaPendiente", "true")
                             .with(user("gerente").roles("USER"))).andExpect(status().isOk()).andReturn();
             var modelo = res.getModelAndView().getModel();
             @SuppressWarnings("unchecked")
