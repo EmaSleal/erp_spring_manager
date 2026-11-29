@@ -30,6 +30,8 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class CalculoContableService {
     
+    private static final LocalDate FECHA_ORIGEN = LocalDate.of(1900, 1, 1);
+    
     private final CuentaContableRepository cuentaRepository;
     private final DetalleAsientoRepository detalleRepository;
     
@@ -257,11 +259,22 @@ public class CalculoContableService {
             .map(SaldoCuenta::getSaldo)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         
-        // Utilidad del ejercicio
+        // Resultados acumulados de ejercicios anteriores sin cerrar (origen hasta 31-12 del año anterior)
+        LocalDate finAnioAnterior = LocalDate.of(fecha.getYear() - 1, 12, 31);
+        BigDecimal resultadosAnterioresSinCerrar = finAnioAnterior.isBefore(FECHA_ORIGEN)
+            ? BigDecimal.ZERO
+            : calcularUtilidadDelEjercicio(FECHA_ORIGEN, finAnioAnterior);
+        
+        // Utilidad (pérdida) del ejercicio (01-01 del año de corte hasta la fecha)
         BigDecimal utilidad = calcularUtilidadDelEjercicio(
             LocalDate.of(fecha.getYear(), 1, 1), 
             fecha
         );
+        
+        BigDecimal totalPasivosCapital = totalPasivos
+            .add(totalCapital)
+            .add(resultadosAnterioresSinCerrar)
+            .add(utilidad);
         
         balance.put("fecha", fecha);
         balance.put("activos", activos);
@@ -270,8 +283,9 @@ public class CalculoContableService {
         balance.put("totalPasivos", totalPasivos);
         balance.put("capital", capital);
         balance.put("totalCapital", totalCapital);
+        balance.put("resultadosAnterioresSinCerrar", resultadosAnterioresSinCerrar);
         balance.put("utilidadEjercicio", utilidad);
-        balance.put("totalPasivosCapital", totalPasivos.add(totalCapital).add(utilidad));
+        balance.put("totalPasivosCapital", totalPasivosCapital);
         
         return balance;
     }
@@ -360,12 +374,12 @@ public class CalculoContableService {
             .map(cuenta -> {
                 BigDecimal debe = detalleRepository.calcularTotalDebitosCuenta(
                     cuenta.getIdCuenta(), 
-                    LocalDate.of(1900, 1, 1), 
+                    FECHA_ORIGEN, 
                     fecha
                 );
                 BigDecimal haber = detalleRepository.calcularTotalCreditosCuenta(
                     cuenta.getIdCuenta(), 
-                    LocalDate.of(1900, 1, 1), 
+                    FECHA_ORIGEN, 
                     fecha
                 );
                 return SaldoCuenta.porNaturalezaDeSeccion(cuenta, debe, haber);

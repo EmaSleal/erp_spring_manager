@@ -21,8 +21,11 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -236,6 +239,12 @@ class CalculoContableServiceTest {
 
         when(cuentaRepository.findByTipo(TipoCuenta.INGRESO)).thenReturn(List.of(ventas, devoluciones));
         when(cuentaRepository.findByTipo(TipoCuenta.EGRESO)).thenReturn(List.of());
+        // Sin asientos previos a 2026 (origen hasta 2025-12-31 en cero)
+        LocalDate finAnioAnterior = LocalDate.of(2025, 12, 31);
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), origenHistorico, finAnioAnterior))
+                .thenReturn(bd("0.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(devoluciones.getIdCuenta(), origenHistorico, finAnioAnterior))
+                .thenReturn(bd("0.00"));
         // calcularSaldoCuentaPeriodo devuelve (debe - haber)
         when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicioAnio, fechaCorte))
                 .thenReturn(bd("-15000.00"));
@@ -257,14 +266,185 @@ class CalculoContableServiceTest {
         BigDecimal totalActivos = (BigDecimal) balance.get("totalActivos");
         BigDecimal totalPasivos = (BigDecimal) balance.get("totalPasivos");
         BigDecimal totalCapital = (BigDecimal) balance.get("totalCapital");
+        BigDecimal resultadosAnteriores = (BigDecimal) balance.get("resultadosAnterioresSinCerrar");
         BigDecimal utilidadEjercicio = (BigDecimal) balance.get("utilidadEjercicio");
         BigDecimal totalPasivosCapital = (BigDecimal) balance.get("totalPasivosCapital");
 
         assertThat(totalActivos).isEqualByComparingTo("100000.00");
         assertThat(totalPasivos).isEqualByComparingTo("50000.00");
         assertThat(totalCapital).isEqualByComparingTo("60000.00");
+        assertThat(resultadosAnteriores).isEqualByComparingTo("0.00");
         assertThat(utilidadEjercicio).isEqualByComparingTo("-10000.00");
         assertThat(totalPasivosCapital).isEqualByComparingTo(totalActivos);
+    }
+
+    @Test
+    void balanceGeneral2027SeparaResultadosAnterioresSinCerrarYUtilidadEjercicioYCuadra() {
+        LocalDate origen = LocalDate.of(1900, 1, 1);
+        LocalDate fin2026 = LocalDate.of(2026, 12, 31);
+        LocalDate inicio2027 = LocalDate.of(2027, 1, 1);
+        LocalDate fechaCorte = LocalDate.of(2027, 6, 30);
+
+        CuentaContable bancos = cuenta(1L, "1.1.02.001", "Bancos",
+                TipoCuenta.ACTIVO, NaturalezaCuenta.DEUDORA);
+        CuentaContable ventas = cuenta(2L, "4.1.01.001", "Ingresos por Ventas",
+                TipoCuenta.INGRESO, NaturalezaCuenta.ACREEDORA);
+        CuentaContable gastos = cuenta(3L, "5.1.02.002", "Gastos Operativos",
+                TipoCuenta.EGRESO, NaturalezaCuenta.DEUDORA);
+
+        // 2026: ventas ₡100 000 y gastos ₡30 000 (utilidad ₡70 000); 2027: ventas ₡50 000
+        // Activo acumulado (Bancos): DR 150 000 - CR 30 000 = 120 000
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.ACTIVO, true)).thenReturn(List.of(bancos));
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.PASIVO, true)).thenReturn(List.of());
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.CAPITAL, true)).thenReturn(List.of());
+        stubDebitoCredito(bancos, origen, fechaCorte, bd("150000.00"), bd("30000.00"));
+
+        when(cuentaRepository.findByTipo(TipoCuenta.INGRESO)).thenReturn(List.of(ventas));
+        when(cuentaRepository.findByTipo(TipoCuenta.EGRESO)).thenReturn(List.of(gastos));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), origen, fin2026))
+                .thenReturn(bd("-100000.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), origen, fin2026))
+                .thenReturn(bd("30000.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicio2027, fechaCorte))
+                .thenReturn(bd("-50000.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicio2027, fechaCorte))
+                .thenReturn(bd("0.00"));
+
+        Map<String, Object> balance = service.generarBalanceGeneral(fechaCorte);
+
+        assertThat((BigDecimal) balance.get("resultadosAnterioresSinCerrar")).isEqualByComparingTo("70000.00");
+        assertThat((BigDecimal) balance.get("utilidadEjercicio")).isEqualByComparingTo("50000.00");
+        assertThat((BigDecimal) balance.get("totalActivos")).isEqualByComparingTo("120000.00");
+        assertThat((BigDecimal) balance.get("totalPasivosCapital")).isEqualByComparingTo("120000.00");
+        assertThat((BigDecimal) balance.get("totalActivos"))
+                .isEqualByComparingTo((BigDecimal) balance.get("totalPasivosCapital"));
+    }
+
+    @Test
+    void balanceGeneral2027TrasTrasladoManualACapital3201DejaResultadosAnterioresEnCeroYCuadra() {
+        LocalDate origen = LocalDate.of(1900, 1, 1);
+        LocalDate fin2026 = LocalDate.of(2026, 12, 31);
+        LocalDate inicio2027 = LocalDate.of(2027, 1, 1);
+        LocalDate fechaCorte = LocalDate.of(2027, 6, 30);
+
+        CuentaContable bancos = cuenta(1L, "1.1.02.001", "Bancos",
+                TipoCuenta.ACTIVO, NaturalezaCuenta.DEUDORA);
+        CuentaContable utilidadesRetenidas = cuenta(2L, "3.2.01", "Utilidades Retenidas",
+                TipoCuenta.CAPITAL, NaturalezaCuenta.ACREEDORA);
+        CuentaContable ventas = cuenta(3L, "4.1.01.001", "Ingresos por Ventas",
+                TipoCuenta.INGRESO, NaturalezaCuenta.ACREEDORA);
+        CuentaContable gastos = cuenta(4L, "5.1.02.002", "Gastos Operativos",
+                TipoCuenta.EGRESO, NaturalezaCuenta.DEUDORA);
+
+        // Asiento manual del 2026-12-31 salda resultados 2026 y acredita ₡70 000 en 3.2.01
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.ACTIVO, true)).thenReturn(List.of(bancos));
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.PASIVO, true)).thenReturn(List.of());
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.CAPITAL, true)).thenReturn(List.of(utilidadesRetenidas));
+        stubDebitoCredito(bancos, origen, fechaCorte, bd("150000.00"), bd("30000.00"));
+        stubDebitoCredito(utilidadesRetenidas, origen, fechaCorte, bd("0.00"), bd("70000.00"));
+
+        when(cuentaRepository.findByTipo(TipoCuenta.INGRESO)).thenReturn(List.of(ventas));
+        when(cuentaRepository.findByTipo(TipoCuenta.EGRESO)).thenReturn(List.of(gastos));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), origen, fin2026))
+                .thenReturn(bd("0.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), origen, fin2026))
+                .thenReturn(bd("0.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicio2027, fechaCorte))
+                .thenReturn(bd("-50000.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicio2027, fechaCorte))
+                .thenReturn(bd("0.00"));
+
+        Map<String, Object> balance = service.generarBalanceGeneral(fechaCorte);
+
+        @SuppressWarnings("unchecked")
+        List<SaldoCuenta> capital = (List<SaldoCuenta>) balance.get("capital");
+
+        assertThat((BigDecimal) balance.get("resultadosAnterioresSinCerrar")).isEqualByComparingTo("0.00");
+        assertThat(saldoDe(capital, "3.2.01")).isEqualByComparingTo("70000.00");
+        assertThat((BigDecimal) balance.get("totalCapital")).isEqualByComparingTo("70000.00");
+        assertThat((BigDecimal) balance.get("utilidadEjercicio")).isEqualByComparingTo("50000.00");
+        assertThat((BigDecimal) balance.get("totalActivos")).isEqualByComparingTo("120000.00");
+        assertThat((BigDecimal) balance.get("totalPasivosCapital")).isEqualByComparingTo("120000.00");
+    }
+
+    @Test
+    void balanceGeneralConservaSignoNegativoEnPerdidasDeEjerciciosAnterioresYDelEjercicio() {
+        LocalDate origen = LocalDate.of(1900, 1, 1);
+        LocalDate fin2026 = LocalDate.of(2026, 12, 31);
+        LocalDate inicio2027 = LocalDate.of(2027, 1, 1);
+        LocalDate fechaCorte = LocalDate.of(2027, 6, 30);
+
+        CuentaContable bancos = cuenta(1L, "1.1.02.001", "Bancos",
+                TipoCuenta.ACTIVO, NaturalezaCuenta.DEUDORA);
+        CuentaContable capitalSocial = cuenta(2L, "3.1.01", "Capital Social",
+                TipoCuenta.CAPITAL, NaturalezaCuenta.ACREEDORA);
+        CuentaContable ventas = cuenta(3L, "4.1.01.001", "Ingresos por Ventas",
+                TipoCuenta.INGRESO, NaturalezaCuenta.ACREEDORA);
+        CuentaContable gastos = cuenta(4L, "5.1.02.002", "Gastos Operativos",
+                TipoCuenta.EGRESO, NaturalezaCuenta.DEUDORA);
+
+        // Capital 100 000, pérdida 2026 -20 000, pérdida 2027 -10 000 => Activos = 70 000
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.ACTIVO, true)).thenReturn(List.of(bancos));
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.PASIVO, true)).thenReturn(List.of());
+        when(cuentaRepository.findByTipoAndActiva(TipoCuenta.CAPITAL, true)).thenReturn(List.of(capitalSocial));
+        stubDebitoCredito(bancos, origen, fechaCorte, bd("100000.00"), bd("30000.00"));
+        stubDebitoCredito(capitalSocial, origen, fechaCorte, bd("0.00"), bd("100000.00"));
+
+        when(cuentaRepository.findByTipo(TipoCuenta.INGRESO)).thenReturn(List.of(ventas));
+        when(cuentaRepository.findByTipo(TipoCuenta.EGRESO)).thenReturn(List.of(gastos));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), origen, fin2026))
+                .thenReturn(bd("-10000.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), origen, fin2026))
+                .thenReturn(bd("30000.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicio2027, fechaCorte))
+                .thenReturn(bd("0.00"));
+        when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicio2027, fechaCorte))
+                .thenReturn(bd("10000.00"));
+
+        Map<String, Object> balance = service.generarBalanceGeneral(fechaCorte);
+
+        assertThat((BigDecimal) balance.get("resultadosAnterioresSinCerrar")).isEqualByComparingTo("-20000.00");
+        assertThat((BigDecimal) balance.get("utilidadEjercicio")).isEqualByComparingTo("-10000.00");
+        assertThat((BigDecimal) balance.get("totalActivos")).isEqualByComparingTo("70000.00");
+        assertThat((BigDecimal) balance.get("totalPasivosCapital")).isEqualByComparingTo("70000.00");
+    }
+
+    @Test
+    void obtenerEstadisticasMantieneCalculoDeUtilidadDelMesYDelAnioSinAcumularAniosAnteriores() {
+        LocalDate hoy = LocalDate.now();
+        LocalDate inicioMes = hoy.withDayOfMonth(1);
+        LocalDate inicioAnio = LocalDate.of(hoy.getYear(), 1, 1);
+
+        CuentaContable ventas = cuenta(1L, "4.1.01.001", "Ingresos por Ventas",
+                TipoCuenta.INGRESO, NaturalezaCuenta.ACREEDORA);
+        CuentaContable gastos = cuenta(2L, "5.1.02.002", "Gastos Operativos",
+                TipoCuenta.EGRESO, NaturalezaCuenta.DEUDORA);
+
+        when(cuentaRepository.count()).thenReturn(2L);
+        when(cuentaRepository.findByActiva(true)).thenReturn(List.of(ventas, gastos));
+        when(cuentaRepository.findByAceptaMovimientos(true)).thenReturn(List.of(ventas, gastos));
+        when(detalleRepository.findCuentasConMovimientos(inicioMes, hoy)).thenReturn(List.of(1L, 2L));
+        when(cuentaRepository.findByTipo(TipoCuenta.INGRESO)).thenReturn(List.of(ventas));
+        when(cuentaRepository.findByTipo(TipoCuenta.EGRESO)).thenReturn(List.of(gastos));
+
+        lenient().when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicioMes, hoy))
+                .thenReturn(bd("-25000.00"));
+        lenient().when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicioMes, hoy))
+                .thenReturn(bd("5000.00"));
+        if (!inicioMes.equals(inicioAnio)) {
+            when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicioAnio, hoy))
+                    .thenReturn(bd("-80000.00"));
+            when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicioAnio, hoy))
+                    .thenReturn(bd("20000.00"));
+        }
+
+        Map<String, Object> stats = service.obtenerEstadisticas();
+
+        assertThat((BigDecimal) stats.get("utilidadMes")).isEqualByComparingTo("20000.00");
+        BigDecimal esperadaAnio = inicioMes.equals(inicioAnio) ? bd("20000.00") : bd("60000.00");
+        assertThat((BigDecimal) stats.get("utilidadAnio")).isEqualByComparingTo(esperadaAnio);
+        verify(detalleRepository, never())
+                .calcularSaldoCuentaPeriodo(any(), eq(LocalDate.of(1900, 1, 1)), any());
     }
 
     @Test
