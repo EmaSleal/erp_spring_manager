@@ -126,15 +126,6 @@ public interface AsientoContableRepository extends JpaRepository<AsientoContable
     Page<AsientoContable> findAllByOrderByFechaDesc(Pageable pageable);
     
     /**
-     * Obtiene el último número de asiento del año.
-     * @param anio Año del asiento
-     * @return Último número o null si no hay
-     */
-    @Query("SELECT a.numero FROM AsientoContable a WHERE a.numero LIKE CONCAT('ASI-', :anio, '-%') " +
-           "ORDER BY a.numero DESC LIMIT 1")
-    Optional<String> findUltimoNumeroDelAnio(@Param("anio") String anio);
-    
-    /**
      * Cuenta asientos por estado.
      * @param estado Estado del asiento
      * @return Cantidad de asientos

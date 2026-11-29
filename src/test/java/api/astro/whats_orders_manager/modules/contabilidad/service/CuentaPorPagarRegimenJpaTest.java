@@ -32,6 +32,8 @@ import api.astro.whats_orders_manager.modules.regimen.service.RegimenNoDefinidoE
 import api.astro.whats_orders_manager.modules.regimen.service.RegimenTributarioService;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,7 +74,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
-@Import({AsientoContableService.class, CuentaPorPagarServiceImpl.class, TipoCambioService.class,
+@Import({NumeracionDocumentos.class, SecuenciaServiceJpa.class, AsientoContableService.class, CuentaPorPagarServiceImpl.class, TipoCambioService.class,
         ComprobanteProveedorValidator.class, PoliticaIvaCompra.class, RegimenTributarioService.class,
         ConsultaDocumentosPorFecha.class, CuentaPorPagarRegimenJpaTest.RelojFijo.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

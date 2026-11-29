@@ -182,16 +182,6 @@ public interface PagoRepository extends JpaRepository<Pago, Long> {
      */
     @Query("SELECT p FROM Pago p WHERE p.cliente.idCliente = :idCliente ORDER BY p.fechaPago DESC")
     List<Pago> findByClienteId(@Param("idCliente") Integer idCliente);
-
-    /**
-     * Busca el último número de pago que coincida con un patrón.
-     * Útil para generar números consecutivos.
-     * @param patron Patrón SQL LIKE (ej: "PAG-20260119-%")
-     * @return Último número de pago o null si no existe
-     */
-    @Query(value = "SELECT numero_pago FROM pagos WHERE numero_pago LIKE :patron ORDER BY numero_pago DESC LIMIT 1", 
-           nativeQuery = true)
-    String findUltimoNumeroPagoPorPatron(@Param("patron") String patron);
     
     /**
      * Busca un pago por su número único.

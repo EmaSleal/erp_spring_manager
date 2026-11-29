@@ -18,6 +18,7 @@ import api.astro.whats_orders_manager.modules.proveedores.model.PagoProveedor;
 import api.astro.whats_orders_manager.modules.proveedores.repository.PagoProveedorRepository;
 import api.astro.whats_orders_manager.modules.proveedores.service.PagoProveedorService;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -40,6 +40,7 @@ public class PagoProveedorServiceImpl implements PagoProveedorService {
     private final AsientoContableService asientoService;
     private final TipoCambioService tipoCambioService;
     private final CuentaBancariaService cuentaBancariaService;
+    private final NumeracionDocumentos numeracion;
 
     @Override
     @Transactional
@@ -92,7 +93,7 @@ public class PagoProveedorServiceImpl implements PagoProveedorService {
         }
 
         PagoProveedor pago = PagoProveedor.builder()
-            .numero(generarNumero())
+            .numero(numeracion.pagoProveedor(LocalDate.now()))
             .cuentaPorPagar(cuenta)
             .monto(dto.getMonto())
             .moneda(monedaPago)
@@ -181,14 +182,5 @@ public class PagoProveedorServiceImpl implements PagoProveedorService {
     @Transactional(readOnly = true)
     public List<PagoProveedorVistaDTO> findByPeriodoVista(LocalDate desde, LocalDate hasta) {
         return findByPeriodo(desde, hasta).stream().map(PagoProveedorVistaDTO::de).toList();
-    }
-
-    // ── Private helpers ───────────────────────────────────────────────────────
-
-    private synchronized String generarNumero() {
-        int anio = LocalDateTime.now().getYear();
-        Integer ultimo = pagoRepository.findUltimoConsecutivo(anio);
-        int siguiente = (ultimo == null ? 0 : ultimo) + 1;
-        return String.format("PP-%d-%05d", anio, siguiente);
     }
 }

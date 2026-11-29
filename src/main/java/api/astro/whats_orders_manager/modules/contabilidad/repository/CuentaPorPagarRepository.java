@@ -34,9 +34,6 @@ public interface CuentaPorPagarRepository extends JpaRepository<CuentaPorPagar, 
     @Query("SELECT c FROM CuentaPorPagar c WHERE c.estado IN ('PENDIENTE', 'PARCIAL') AND c.fechaVencimiento < :hoy ORDER BY c.fechaVencimiento ASC")
     List<CuentaPorPagar> findVencidas(LocalDate hoy);
 
-    @Query("SELECT MAX(CAST(SUBSTRING(c.numero, 10) AS int)) FROM CuentaPorPagar c WHERE c.numero LIKE CONCAT('CPP-', :anio, '-%')")
-    Integer findUltimoConsecutivo(int anio);
-
     /**
      * Las CxP de la orden de compra (excepto las del estado indicado, ANULADA) con lectura bloqueante: lo facturado que
      * se calcula con ellas es lo último confirmado aunque la transacción ya tenga una instantánea anterior (T-053).

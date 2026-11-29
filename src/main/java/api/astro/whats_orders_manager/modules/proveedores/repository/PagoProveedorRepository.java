@@ -38,7 +38,4 @@ public interface PagoProveedorRepository extends JpaRepository<PagoProveedor, Lo
     Optional<PagoProveedor> findByIdForUpdate(Long id);
 
     List<PagoProveedor> findByFechaBetweenOrderByFechaDesc(LocalDate desde, LocalDate hasta);
-
-    @Query("SELECT MAX(CAST(SUBSTRING(p.numero, 9) AS int)) FROM PagoProveedor p WHERE p.numero LIKE CONCAT('PP-', :anio, '-%')")
-    Integer findUltimoConsecutivo(int anio);
 }

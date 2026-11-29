@@ -68,7 +68,6 @@ class AsientoVentaSustitutaFechaTest {
             p.setCuentaContable(c);
             when(parametroContableRepository.findByClave(clave)).thenReturn(Optional.of(p));
         }
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

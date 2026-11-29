@@ -102,9 +102,11 @@ class PagoProveedorMultimonedaTest {
                 new ComprobanteProveedorValidator(RELOJ_PRUEBA),
                 mock(api.astro.whats_orders_manager.modules.contabilidad.repository.ProrrataIvaRepository.class),
                 mock(PagoProveedorRepository.class),
-                mock(UsuarioActividadService.class), RELOJ_PRUEBA, mock(api.astro.whats_orders_manager.modules.regimen.tope.TopeComprasRtsService.class), api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.politica());
+                mock(UsuarioActividadService.class), RELOJ_PRUEBA, mock(api.astro.whats_orders_manager.modules.regimen.tope.TopeComprasRtsService.class), api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.politica(),
+                api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos.enMemoria());
         service = new PagoProveedorServiceImpl(pagoRepository, cuentaPorPagarRepository, cuentaService,
-                asientoService, tipoCambioService, cuentaBancariaService);
+                asientoService, tipoCambioService, cuentaBancariaService,
+                api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos.enMemoria());
 
         long id = 1;
         for (String clave : List.of("CPP_CUENTA_POR_PAGAR",
@@ -138,9 +140,7 @@ class PagoProveedorMultimonedaTest {
             banco.setCuentaContable(hojaBanco);
             return banco;
         });
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(pagoRepository.findUltimoConsecutivo(anyInt())).thenReturn(null);
         when(pagoRepository.save(any(PagoProveedor.class))).thenAnswer(inv -> {
             PagoProveedor p = inv.getArgument(0);
             if (p.getId() == null) {

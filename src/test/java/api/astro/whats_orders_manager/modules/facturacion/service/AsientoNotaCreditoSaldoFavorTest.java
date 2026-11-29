@@ -59,7 +59,6 @@ class AsientoNotaCreditoSaldoFavorTest {
                 {"DIFERENCIAL_CAMBIARIO_GASTO", "5.2.01.001"}}) {
             conParametro(c[0], c[1], id++);
         }
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
         factura = new Factura();
         factura.setIdFactura(9);

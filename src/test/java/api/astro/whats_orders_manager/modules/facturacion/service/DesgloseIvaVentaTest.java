@@ -132,7 +132,6 @@ class DesgloseIvaVentaTest {
             param.setCuentaContable(cuenta);
             when(parametroContableRepository.findByClave(clave)).thenReturn(Optional.of(param));
         }
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // Productos gravados: uno con porcentaje propio en el maestro, otro sin porcentaje (tarifa general)

@@ -90,7 +90,6 @@ class AsientoVentaCobroServiceTest {
         }
         // ADR-018: TRANSFERENCIA debita la hoja de la cuenta bancaria de destino (sin clave)
         cuentas.put("BANCO", cuenta(id, "1.1.01.002.001"));
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

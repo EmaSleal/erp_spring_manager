@@ -61,7 +61,6 @@ class AsientoNotaCreditoTest {
                 {"NOTA_CREDITO_ANULACIONES_DESCUENTOS", "4.1.02.002"}}) {
             conParametro(c[0], c[1], id++);
         }
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
         factura = new Factura();
         factura.setIdFactura(9);

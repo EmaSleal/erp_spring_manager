@@ -110,7 +110,6 @@ class FacturaServiceAsientoTest {
         param("VENTA_CXC_CLIENTES", cxc);
         param("VENTA_INGRESOS", ingresos);
         param("VENTA_IVA_POR_PAGAR", iva);
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

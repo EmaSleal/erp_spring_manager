@@ -1,10 +1,9 @@
 package api.astro.whats_orders_manager.modules.facturacion.service;
 
-import api.astro.whats_orders_manager.modules.facturacion.repository.PagoRepository;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -12,6 +11,9 @@ import java.time.format.DateTimeFormatter;
 /**
  * Servicio para generar números consecutivos de pagos.
  * Formato: PAG-YYYYMMDD-NNNN
+ *
+ * <p>T-066 (ADR-081): el consecutivo del día sale de {@link NumeracionDocumentos}, con la fila de la secuencia
+ * bloqueada en la transacción del pago; ya no se calcula máximo + 1.
  * 
  * @author Sistema ERP
  * @version 1.0
@@ -22,9 +24,8 @@ import java.time.format.DateTimeFormatter;
 @Slf4j
 public class NumeroPagoGeneratorService {
     
-    private final PagoRepository pagoRepository;
+    private final NumeracionDocumentos numeracion;
     
-    private static final String PREFIJO = "PAG-";
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("yyyyMMdd");
     
     /**
@@ -33,8 +34,7 @@ public class NumeroPagoGeneratorService {
      * 
      * @return Número de pago único
      */
-    @Transactional(readOnly = true)
-    public synchronized String generarNumeroPago() {
+    public String generarNumeroPago() {
         return generarNumeroPago(LocalDate.now());
     }
     
@@ -45,32 +45,9 @@ public class NumeroPagoGeneratorService {
      * @param fecha Fecha para la cual generar el número
      * @return Número de pago único
      */
-    @Transactional(readOnly = true)
-    public synchronized String generarNumeroPago(LocalDate fecha) {
-        String fechaStr = fecha.format(FORMATO_FECHA);
-        String patron = PREFIJO + fechaStr + "-%";
-        
-        // Buscar el último número de pago del día
-        String ultimoNumero = pagoRepository.findUltimoNumeroPagoPorPatron(patron);
-        
-        int consecutivo = 1;
-        
-        if (ultimoNumero != null && !ultimoNumero.isEmpty()) {
-            try {
-                // Extraer el consecutivo del último número: PAG-20260119-0001 -> 0001
-                String[] partes = ultimoNumero.split("-");
-                if (partes.length == 3) {
-                    consecutivo = Integer.parseInt(partes[2]) + 1;
-                }
-            } catch (NumberFormatException e) {
-                log.warn("Error al parsear número de pago: {}. Iniciando desde 1", ultimoNumero);
-                consecutivo = 1;
-            }
-        }
-        
-        String numeroPago = String.format("%s%s-%04d", PREFIJO, fechaStr, consecutivo);
+    public String generarNumeroPago(LocalDate fecha) {
+        String numeroPago = numeracion.pagoCliente(fecha);
         log.debug("Número de pago generado: {}", numeroPago);
-        
         return numeroPago;
     }
     

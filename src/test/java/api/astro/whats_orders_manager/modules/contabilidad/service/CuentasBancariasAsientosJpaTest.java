@@ -48,6 +48,8 @@ import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorRe
 import api.astro.whats_orders_manager.modules.proveedores.service.impl.PagoProveedorServiceImpl;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.repository.UsuarioRepository;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +90,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
-@Import({AsientoContableService.class, TipoCambioService.class, CuentaBancariaService.class,
+@Import({NumeracionDocumentos.class, SecuenciaServiceJpa.class, AsientoContableService.class, TipoCambioService.class, CuentaBancariaService.class,
         PagoServiceImpl.class, NumeroPagoGeneratorService.class, PagoMapper.class, FacturaMapper.class,
         PagoProveedorServiceImpl.class, CuentaPorPagarServiceImpl.class, ComprobanteProveedorValidator.class, api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.class,
         NotaFacturaPrecondiciones.class,
