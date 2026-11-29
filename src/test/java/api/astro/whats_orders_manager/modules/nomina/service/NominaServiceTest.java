@@ -630,6 +630,55 @@ class NominaServiceTest {
         assertThat(asiento.getTotalDebe()).isEqualByComparingTo(asiento.getTotalHaber());
     }
 
+    // =========================================================================
+    // T-062 (ADR-063) — fail explicitly when income tax brackets are missing
+    // =========================================================================
+
+    @Test
+    @DisplayName("T-062 calcular() throws IllegalStateException when no tax brackets exist for periodoFin year and never falls back to previous year")
+    void calcular_sinTramosParaElAnio_lanzaIllegalStateYSinRespaldoDeAnioAnterior() {
+        LocalDate inicio2027 = LocalDate.of(2027, 1, 1);
+        LocalDate fin2027 = LocalDate.of(2027, 1, 31);
+        LocalDate pago2027 = LocalDate.of(2027, 2, 5);
+
+        Nomina nomina2027 = Nomina.builder()
+                .id(62L)
+                .numero("NOM-2027-0001")
+                .periodoInicio(inicio2027)
+                .periodoFin(fin2027)
+                .fechaPago(pago2027)
+                .tipo(TipoNomina.MENSUAL)
+                .estado(EstadoNomina.BORRADOR)
+                .build();
+        nomina2027.setDetalles(new ArrayList<>());
+
+        when(nominaRepository.findById(62L)).thenReturn(Optional.of(nomina2027));
+        when(parametroCCSSRepository.findVigenteByFecha(fin2027)).thenReturn(Optional.of(buildCcss()));
+        when(parametroNominaEmpresaRepository.findVigenteByFecha(fin2027))
+                .thenReturn(Optional.of(buildParametroEmpresa("0.0533", LocalDate.of(2026, 1, 1), null)));
+        // 2026 brackets exist, 2027 brackets do not — must NOT fall back to 2026
+        lenient().when(tramoImpuestoSalarioRepository.findByAnioVigenciaOrderByLimiteInferiorAsc(2026))
+                .thenReturn(buildTramos());
+        when(tramoImpuestoSalarioRepository.findByAnioVigenciaOrderByLimiteInferiorAsc(2027))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.calcular(62L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No hay tramos de impuesto al salario para el año 2027");
+
+        verify(tramoImpuestoSalarioRepository).findByAnioVigenciaOrderByLimiteInferiorAsc(2027);
+        verify(tramoImpuestoSalarioRepository, never()).findByAnioVigenciaOrderByLimiteInferiorAsc(2026);
+        verify(empleadoRepository, never()).findByActivoTrue();
+        verify(nominaRepository, never()).save(any());
+        assertThat(nomina2027.getDetalles()).isEmpty();
+        assertThat(nomina2027.getTotalBruto()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(nomina2027.getTotalDeducciones()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(nomina2027.getTotalNeto()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(nomina2027.getTotalCcssPatronal()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(nomina2027.getTotalAportePatronalSolidarista()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(nomina2027.getEstado()).isEqualTo(EstadoNomina.BORRADOR);
+    }
+
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private static BigDecimal debePorCuenta(AsientoContable asiento, Long idCuenta) {

@@ -166,4 +166,23 @@ class NominaRestControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().isSuccess()).isTrue();
     }
+
+    @Test
+    @DisplayName("T-062 calcular() returns 400 with readable message when tax brackets for the year are missing")
+    void calcular_sinTramosImpuestoSalario_returns400WithReadableMessage() {
+        // GIVEN
+        when(permisoService.tienePermisoPorCodigo("user@test.com", "NOMINA_CALCULAR"))
+                .thenReturn(true);
+        String expectedMessage = "No hay tramos de impuesto al salario para el año 2027";
+        when(nominaService.calcular(1L)).thenThrow(new IllegalStateException(expectedMessage));
+
+        // WHEN
+        ResponseEntity<ResponseDTO> response = controller.calcular(1L, authentication);
+
+        // THEN
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getMessage()).isEqualTo(expectedMessage);
+    }
 }

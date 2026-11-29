@@ -111,7 +111,7 @@
                 <div class="card border-0 shadow-sm">
                     <div class="card-header bg-light border-bottom">
                         <h6 class="mb-0"><i class="fas fa-percent me-2"></i>Tramos renta salarial
-                            <span th:text="${#temporals.format(#temporals.createNow(), 'yyyy')}" class="ms-1"></span>
+                            <span th:text="${anioActual}" class="ms-1"></span>
                         </h6>
                     </div>
                     <div class="card-body p-0">
@@ -150,6 +150,16 @@
         <div class="alert alert-warning" th:unless="${parametroCcss != null}">
             <i class="fas fa-exclamation-triangle me-2"></i>
             No se encontró un registro de parámetros CCSS vigente para la fecha actual.
+        </div>
+
+        <!-- Missing income tax brackets warnings (T-062) -->
+        <div class="alert alert-warning" id="aviso-tramos-anio-actual" th:if="${faltanTramosActuales}">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <span th:text="${'No hay tramos de impuesto al salario cargados para el año ' + anioActual + '. El cálculo de nómina fallará hasta cargarlos.'}"></span>
+        </div>
+        <div class="alert alert-warning" id="aviso-tramos-anio-siguiente" th:if="${faltanTramosSiguiente}">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <span th:text="${'No hay tramos de impuesto al salario cargados para el año ' + anioSiguiente + '. Recuerde cargarlos antes de la primera nómina de enero.'}"></span>
         </div>
 
         <!-- Historical records table -->
