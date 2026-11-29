@@ -1,6 +1,7 @@
 package api.astro.whats_orders_manager.modules.contabilidad.periodo;
 
 import api.astro.whats_orders_manager.config.MysqlZonaCostaRica;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -32,14 +33,43 @@ class MigracionPeriodosContablesIT {
     @SuppressWarnings("resource")
     static final MySQLContainer<?> MYSQL = MysqlZonaCostaRica.contenedor("t064m", "t064-it-mysql-migracion-periodos");
 
+    private DriverManagerDataSource ds;
+    private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void prepararEsquemaLimpio() {
+        ds = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+        jdbc = new JdbcTemplate(ds);
+        jdbc.execute("SET FOREIGN_KEY_CHECKS = 0");
+        for (String tabla : List.of(
+                "periodos_contables_historial", "periodos_contables_foto", "periodos_contables",
+                "rol_permiso", "permiso", "rol",
+                "nota_factura", "detalles_asiento", "asientos_contables", "cuentas_contables", "factura")) {
+            jdbc.execute("DROP TABLE IF EXISTS " + tabla);
+        }
+        jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
+
+        jdbc.execute("CREATE TABLE factura (id_factura INT NOT NULL AUTO_INCREMENT PRIMARY KEY, create_date DATETIME NOT NULL)");
+        jdbc.execute("CREATE TABLE cuentas_contables (id BIGINT NOT NULL PRIMARY KEY, codigo VARCHAR(50) NOT NULL, nombre VARCHAR(200) NOT NULL)");
+        jdbc.execute("CREATE TABLE asientos_contables (id BIGINT NOT NULL PRIMARY KEY, numero VARCHAR(30) NOT NULL, fecha DATE NOT NULL, estado VARCHAR(20) NOT NULL)");
+        jdbc.execute("CREATE TABLE detalles_asiento (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, asiento_id BIGINT NOT NULL, cuenta_id BIGINT NOT NULL, debe DECIMAL(15,2) NOT NULL, haber DECIMAL(15,2) NOT NULL)");
+        jdbc.execute("CREATE TABLE nota_factura (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, estado VARCHAR(20) NOT NULL, fecha_contable DATE NULL)");
+        jdbc.execute("CREATE TABLE permiso (id_permiso BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, codigo VARCHAR(100) NOT NULL UNIQUE, nombre VARCHAR(150) NOT NULL, descripcion VARCHAR(255) NULL, categoria VARCHAR(100) NULL, es_critico BIT(1) NOT NULL, activo BIT(1) NOT NULL, create_by INT NULL, create_date DATETIME NULL, update_by INT NULL, update_date DATETIME NULL)");
+        jdbc.execute("CREATE TABLE rol (id_rol BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, codigo VARCHAR(50) NOT NULL UNIQUE)");
+        jdbc.execute("CREATE TABLE rol_permiso (id_rol BIGINT NOT NULL, id_permiso BIGINT NOT NULL, PRIMARY KEY (id_rol, id_permiso))");
+
+        jdbc.update("INSERT INTO rol (id_rol, codigo) VALUES (1, 'ADMIN')");
+        jdbc.update("INSERT INTO factura (create_date) VALUES ('2026-07-04 10:00:00')");
+        jdbc.update("INSERT INTO cuentas_contables (id, codigo, nombre) VALUES (1, '1.1.01.001', 'Caja General'), (2, '4.1.01.001', 'Ingresos por Ventas')");
+    }
+
     @Test
     @DisplayName("sin asientos previos a setiembre 2026: cierra 2026-09 y 2026-10 con foto, historial y permisos ADMIN")
     void cargaInicial_sinAsientosAntesDeSetiembre_cierraSetiembreYOctubreConFotoEHistorial() {
-        JdbcTemplate jdbc = prepararEsquema("v65_normal");
-        insertarAsientoCuadrado(jdbc, 1, "ASI-2026-0001", "2026-09-15", "10000.00");
-        insertarAsientoCuadrado(jdbc, 2, "ASI-2026-0002", "2026-10-20", "25000.00");
+        insertarAsientoCuadrado(1, "ASI-2026-0001", "2026-09-15", "10000.00");
+        insertarAsientoCuadrado(2, "ASI-2026-0002", "2026-10-20", "25000.00");
 
-        ejecutarV65("v65_normal");
+        ejecutarV65();
 
         List<Map<String, Object>> periodos = jdbc.queryForList(
             "SELECT anio, mes, estado, total_debe_cierre, total_haber_cierre, cantidad_asientos_cierre "
@@ -71,13 +101,11 @@ class MigracionPeriodosContablesIT {
     @Test
     @DisplayName("con un asiento CONTABILIZADO en agosto 2026: V65 aplica tablas y permisos, pero no cierra ningún mes (ni agosto, ni setiembre, ni octubre)")
     void cargaInicial_conAsientoContabilizadoEnAgosto2026_noCierraNingunMesPorCierreSecuencial() {
-        JdbcTemplate jdbc = prepararEsquema("v65_agosto");
-        // Asiento contabilizado y cuadrado en agosto de 2026 (anterior a 2026-09-01)
-        insertarAsientoCuadrado(jdbc, 1, "ASI-2026-0001", "2026-08-15", "5000.00");
-        insertarAsientoCuadrado(jdbc, 2, "ASI-2026-0002", "2026-09-15", "10000.00");
-        insertarAsientoCuadrado(jdbc, 3, "ASI-2026-0003", "2026-10-20", "25000.00");
+        insertarAsientoCuadrado(1, "ASI-2026-0001", "2026-08-15", "5000.00");
+        insertarAsientoCuadrado(2, "ASI-2026-0002", "2026-09-15", "10000.00");
+        insertarAsientoCuadrado(3, "ASI-2026-0003", "2026-10-20", "25000.00");
 
-        ejecutarV65("v65_agosto");
+        ejecutarV65();
 
         // Esquema, columnas de corrimiento y permisos existen correctamente
         Integer cols = jdbc.queryForObject(
@@ -102,41 +130,13 @@ class MigracionPeriodosContablesIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM periodos_contables_historial", Integer.class)).isZero();
     }
 
-    private JdbcTemplate prepararEsquema(String schema) {
-        DriverManagerDataSource rootDs = new DriverManagerDataSource(
-            MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
-        new JdbcTemplate(rootDs).execute("CREATE DATABASE IF NOT EXISTS `" + schema + "`");
-
-        DriverManagerDataSource ds = dataSourcePara(schema);
-        JdbcTemplate jdbc = new JdbcTemplate(ds);
-        jdbc.execute("CREATE TABLE factura (id_factura INT NOT NULL AUTO_INCREMENT PRIMARY KEY, create_date DATETIME NOT NULL)");
-        jdbc.execute("CREATE TABLE cuentas_contables (id BIGINT NOT NULL PRIMARY KEY, codigo VARCHAR(50) NOT NULL, nombre VARCHAR(200) NOT NULL)");
-        jdbc.execute("CREATE TABLE asientos_contables (id BIGINT NOT NULL PRIMARY KEY, numero VARCHAR(30) NOT NULL, fecha DATE NOT NULL, estado VARCHAR(20) NOT NULL)");
-        jdbc.execute("CREATE TABLE detalles_asiento (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, asiento_id BIGINT NOT NULL, cuenta_id BIGINT NOT NULL, debe DECIMAL(15,2) NOT NULL, haber DECIMAL(15,2) NOT NULL)");
-        jdbc.execute("CREATE TABLE nota_factura (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, estado VARCHAR(20) NOT NULL, fecha_contable DATE NULL)");
-        jdbc.execute("CREATE TABLE permiso (id_permiso BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, codigo VARCHAR(100) NOT NULL UNIQUE, nombre VARCHAR(150) NOT NULL, descripcion VARCHAR(255) NULL, categoria VARCHAR(100) NULL, es_critico BIT(1) NOT NULL, activo BIT(1) NOT NULL, create_by INT NULL, create_date DATETIME NULL, update_by INT NULL, update_date DATETIME NULL)");
-        jdbc.execute("CREATE TABLE rol (id_rol BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, codigo VARCHAR(50) NOT NULL UNIQUE)");
-        jdbc.execute("CREATE TABLE rol_permiso (id_rol BIGINT NOT NULL, id_permiso BIGINT NOT NULL, PRIMARY KEY (id_rol, id_permiso))");
-
-        jdbc.update("INSERT INTO rol (id_rol, codigo) VALUES (1, 'ADMIN')");
-        jdbc.update("INSERT INTO factura (create_date) VALUES ('2026-07-04 10:00:00')");
-        jdbc.update("INSERT INTO cuentas_contables (id, codigo, nombre) VALUES (1, '1.1.01.001', 'Caja General'), (2, '4.1.01.001', 'Ingresos por Ventas')");
-        return jdbc;
-    }
-
-    private void insertarAsientoCuadrado(JdbcTemplate jdbc, long id, String numero, String fecha, String monto) {
+    private void insertarAsientoCuadrado(long id, String numero, String fecha, String monto) {
         jdbc.update("INSERT INTO asientos_contables (id, numero, fecha, estado) VALUES (?, ?, ?, 'CONTABILIZADO')", id, numero, fecha);
         jdbc.update("INSERT INTO detalles_asiento (asiento_id, cuenta_id, debe, haber) VALUES (?, 1, ?, 0.00), (?, 2, 0.00, ?)",
             id, monto, id, monto);
     }
 
-    private void ejecutarV65(String schema) {
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V65__periodos_contables.sql"))
-            .execute(dataSourcePara(schema));
-    }
-
-    private DriverManagerDataSource dataSourcePara(String schema) {
-        String baseUrl = MYSQL.getJdbcUrl().replace("/" + MYSQL.getDatabaseName(), "/" + schema);
-        return new DriverManagerDataSource(baseUrl, MYSQL.getUsername(), MYSQL.getPassword());
+    private void ejecutarV65() {
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V65__periodos_contables.sql")).execute(ds);
     }
 }

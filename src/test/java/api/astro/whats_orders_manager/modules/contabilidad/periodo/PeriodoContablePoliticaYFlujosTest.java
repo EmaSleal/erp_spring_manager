@@ -434,7 +434,10 @@ class PeriodoContablePoliticaYFlujosTest {
     @Test
     @DisplayName("Criterio 6d y Rev1-1/2: pago de compra de contado en mes cerrado usa fecha contable de la CxP con trazabilidad y conserva pago.fecha")
     void pagoCompraContado_enMesCerrado_seCorreConTrazabilidadYConservaFechaPago() {
-        when(periodoRepository.existsByAnioAndMesAndEstado(2026, 11, EstadoPeriodoContable.CERRADO)).thenReturn(true);
+        lenient().when(periodoRepository.existsByAnioAndMesAndEstado(2026, 11, EstadoPeriodoContable.CERRADO)).thenReturn(true);
+        LocalDate fechaContableCxp = validador.primerDiaAbiertoDesde(LocalDate.of(2026, 10, 15));
+        assertThat(fechaContableCxp).isEqualTo(LocalDate.of(2026, 12, 1));
+
         CuentaPorPagar cpp = new CuentaPorPagar();
         cpp.setNumero("CXP-2026-0100");
         cpp.setMoneda(MonedaFE.CRC);
@@ -446,7 +449,7 @@ class PeriodoContablePoliticaYFlujosTest {
         pago.setCuentaPorPagar(cpp);
 
         AsientoContable asiento = service.generarAsientoPagoProveedor(
-            pago, LocalDate.of(2026, 12, 1), PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO);
+            pago, fechaContableCxp, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO);
 
         assertThat(asiento.getFecha()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(asiento.getFechaOriginal()).isEqualTo(LocalDate.of(2026, 10, 15));

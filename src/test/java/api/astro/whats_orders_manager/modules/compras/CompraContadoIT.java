@@ -447,7 +447,7 @@ class CompraContadoIT {
                 .isInstanceOf(PeriodoContableCerradoException.class)
                 .hasMessage("El periodo 10-2026 está cerrado");
 
-        mockMvc.perform(post("/api/cuentas-pagar/" + cxp.getId() + "/pagos")
+        mockMvc.perform(post("/api/cuentas-pagar/" + cxp.getId() + "/pagar")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"monto\":1000.00,\"metodoPago\":\"EFECTIVO\",\"fecha\":\"2026-10-15\"}")
                         .with(user(USUARIO)).with(csrf()))
