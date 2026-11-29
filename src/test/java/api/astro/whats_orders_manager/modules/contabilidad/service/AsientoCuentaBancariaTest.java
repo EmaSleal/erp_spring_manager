@@ -71,7 +71,6 @@ class AsientoCuentaBancariaTest {
             when(parametroContableRepository.findByClave(clave)).thenReturn(Optional.of(p));
         }
         hojaBanco = cuenta(50L, "1.1.01.002.001");
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

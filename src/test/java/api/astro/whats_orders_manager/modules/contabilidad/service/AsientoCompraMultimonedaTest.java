@@ -102,7 +102,6 @@ class AsientoCompraMultimonedaTest {
             p.setCuentaContable(c);
             when(parametroContableRepository.findByClave(clave)).thenReturn(Optional.of(p));
         }
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
 
         proveedor = new Proveedor();
@@ -218,13 +217,13 @@ class AsientoCompraMultimonedaTest {
         when(ordenCompraRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(oc));
         when(proveedorRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(proveedor));
         when(cuentaPorPagarRepository.saveAndFlush(any(CuentaPorPagar.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(cuentaPorPagarRepository.findUltimoConsecutivo(anyInt())).thenReturn(null);
         CuentaPorPagarServiceImpl cxpService = new CuentaPorPagarServiceImpl(cuentaPorPagarRepository,
                 proveedorRepository, ordenCompraRepository, service, new TipoCambioService(tipoCambioRepository),
                 new ComprobanteProveedorValidator(RELOJ_PRUEBA),
                 mock(api.astro.whats_orders_manager.modules.contabilidad.repository.ProrrataIvaRepository.class),
                 mock(PagoProveedorRepository.class),
-                mock(UsuarioActividadService.class), RELOJ_PRUEBA, mock(api.astro.whats_orders_manager.modules.regimen.tope.TopeComprasRtsService.class), api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.politica());
+                mock(UsuarioActividadService.class), RELOJ_PRUEBA, mock(api.astro.whats_orders_manager.modules.regimen.tope.TopeComprasRtsService.class), api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.politica(),
+                api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos.enMemoria());
 
         CuentaPorPagar cpp = cxpService.crear(CuentaPorPagarDTO.builder().ordenCompraId(5L).descripcion("Factura")
                 .numeroComprobanteProveedor("FE-1").fechaComprobante(LocalDate.of(2026, 9, 15))

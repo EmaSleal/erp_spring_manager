@@ -425,7 +425,6 @@ class NominaServiceTest {
         mapear("NOMINA_PENSION_ALIMENTARIA_POR_PAGAR", 8L, "2.1.04.002");
         mapear("NOMINA_APORTE_PATRONAL_ASE_GASTO", 9L, "5.1.02.001");
         mapear("NOMINA_APORTE_PATRONAL_ASE_POR_PAGAR", 7L, "2.1.04.001");
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         ArgumentCaptor<AsientoContable> captor = ArgumentCaptor.forClass(AsientoContable.class);
         when(asientoRepository.save(captor.capture())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -489,7 +488,6 @@ class NominaServiceTest {
         mapear("NOMINA_CCSS_PATRONAL_POR_PAGAR", 8L, "2.1.04.004");
         mapear("NOMINA_CCSS_POR_PAGAR", 9L, "2.1.04.005");
         mapear("NOMINA_RENTA_POR_PAGAR", 11L, "2.1.02.002");
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         ArgumentCaptor<AsientoContable> captor = ArgumentCaptor.forClass(AsientoContable.class);
         when(asientoRepository.save(captor.capture())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -593,7 +591,6 @@ class NominaServiceTest {
         mapear("NOMINA_CCSS_POR_PAGAR", 9L, "2.1.04.005");
         mapear("NOMINA_INS_POR_PAGAR", 10L, "2.1.04.006");
         mapear("NOMINA_RENTA_POR_PAGAR", 11L, "2.1.02.002");
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         ArgumentCaptor<AsientoContable> captor = ArgumentCaptor.forClass(AsientoContable.class);
         when(asientoRepository.save(captor.capture())).thenAnswer(inv -> inv.getArgument(0));
 

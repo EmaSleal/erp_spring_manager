@@ -95,7 +95,8 @@ class AsientoCompraCxpManualTest {
                 ordenCompraRepository, service, new TipoCambioService(tipoCambioRepository),
                 new ComprobanteProveedorValidator(RELOJ_PRUEBA), mock(api.astro.whats_orders_manager.modules.contabilidad.repository.ProrrataIvaRepository.class),
                 mock(PagoProveedorRepository.class),
-                mock(UsuarioActividadService.class), RELOJ_PRUEBA, tope, api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.politica());
+                mock(UsuarioActividadService.class), RELOJ_PRUEBA, tope, api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.politica(),
+                api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos.enMemoria());
         long id = 1;
         List<ParametroContable> parametros = new ArrayList<>();
         for (String clave : List.of("CPP_CUENTA_COMPRAS", "CPP_IVA_CREDITO_FISCAL", "CPP_CUENTA_POR_PAGAR")) {
@@ -110,11 +111,9 @@ class AsientoCompraCxpManualTest {
         when(parametroContableRepository.findAllWithCuentas()).thenReturn(parametros);
         gastoServicios = cuenta(50L, "5.1.03.001", TipoCuenta.EGRESO);
         when(cuentaRepository.findById(50L)).thenReturn(Optional.of(gastoServicios));
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
         when(cuentaPorPagarRepository.save(any(CuentaPorPagar.class))).thenAnswer(inv -> inv.getArgument(0));
         when(cuentaPorPagarRepository.saveAndFlush(any(CuentaPorPagar.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(cuentaPorPagarRepository.findUltimoConsecutivo(anyInt())).thenReturn(null);
 
         proveedor = new Proveedor();
         proveedor.setId(1L);

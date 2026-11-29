@@ -31,6 +31,7 @@ import api.astro.whats_orders_manager.modules.facturacion.util.ConversionMoneda;
 import api.astro.whats_orders_manager.modules.nomina.model.DetalleNomina;
 import api.astro.whats_orders_manager.modules.nomina.model.Nomina;
 import api.astro.whats_orders_manager.modules.proveedores.model.PagoProveedor;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
@@ -74,15 +75,25 @@ public class AsientoContableService {
     private final ParametroContableRepository parametroContableRepository;
     private final Clock clock;
     private final ValidadorPeriodoAsiento validadorPeriodo;
+    private final NumeracionDocumentos numeracion;
 
     @Autowired
     public AsientoContableService(AsientoContableRepository asientoRepository, DetalleAsientoRepository detalleRepository,
             CuentaContableRepository cuentaRepository, ParametroContableRepository parametroContableRepository,
-            @Nullable Clock clock, @Nullable ValidadorPeriodoAsiento validadorPeriodo) {
+            @Nullable Clock clock, @Nullable ValidadorPeriodoAsiento validadorPeriodo,
+            @Nullable NumeracionDocumentos numeracion) {
         this.asientoRepository = asientoRepository; this.detalleRepository = detalleRepository;
         this.cuentaRepository = cuentaRepository; this.parametroContableRepository = parametroContableRepository;
         this.clock = clock != null ? clock : Clock.system(HoraFiscal.ZONA);
         this.validadorPeriodo = validadorPeriodo != null ? validadorPeriodo : ValidadorPeriodoAsiento.sinCierres();
+        this.numeracion = numeracion != null ? numeracion : NumeracionDocumentos.enMemoria();
+    }
+
+    public AsientoContableService(AsientoContableRepository asientoRepository, DetalleAsientoRepository detalleRepository,
+            CuentaContableRepository cuentaRepository, ParametroContableRepository parametroContableRepository,
+            @Nullable Clock clock, @Nullable ValidadorPeriodoAsiento validadorPeriodo) {
+        this(asientoRepository, detalleRepository, cuentaRepository, parametroContableRepository, clock,
+            validadorPeriodo, null);
     }
 
     public AsientoContableService(AsientoContableRepository asientoRepository, DetalleAsientoRepository detalleRepository,
@@ -195,14 +206,10 @@ public class AsientoContableService {
         
         validarTipoManual(asiento.getTipo());
         
-        // Generar número si no tiene
-        if (asiento.getNumero() == null || asiento.getNumero().isEmpty()) {
-            asiento.setNumero(generarNumeroAsiento());
-        } else {
-            // Validar que el número no exista
-            if (asientoRepository.existsByNumero(asiento.getNumero())) {
-                throw new IllegalArgumentException("Ya existe un asiento con el número: " + asiento.getNumero());
-            }
+        // Sin número, se asigna al validar el periodo, con la fecha ya definitiva (ADR-081 §3b)
+        if (asiento.getNumero() != null && !asiento.getNumero().isEmpty()
+                && asientoRepository.existsByNumero(asiento.getNumero())) {
+            throw new IllegalArgumentException("Ya existe un asiento con el número: " + asiento.getNumero());
         }
         
         // Sin fecha implícita (mismo criterio que ADR-014): un borrador sin fecha se rechaza
@@ -259,7 +266,13 @@ public class AsientoContableService {
         
         validarFechaPresente(asientoActualizado.getFecha());
         validarPeriodoAsiento(asiento.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, null, null);
+        // ADR-081 §3c: un borrador cuya fecha cambia de año toma número de la secuencia del año nuevo
+        boolean cambiaAnio = asiento.getFecha() == null
+            || asiento.getFecha().getYear() != asientoActualizado.getFecha().getYear();
         validarPeriodoAsiento(asientoActualizado.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
+        if (cambiaAnio) {
+            asiento.setNumero(numeracion.asiento(asiento.getFecha()));
+        }
         validarTipoManual(asientoActualizado.getTipo());
         
         // Actualizar campos
@@ -576,7 +589,6 @@ public class AsientoContableService {
         String nombreCliente = nombreCliente(factura.getCliente());
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         LocalDate fechaDocNota = nota.getFechaEmision() != null ? nota.getFechaEmision().toLocalDate() : fecha;
         validarPeriodoAsiento(fecha, fechaDocNota, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO,
             asiento, "Nota de crédito " + nota.getId());
@@ -760,7 +772,6 @@ public class AsientoContableService {
         String origen = factura != null ? "Factura " + factura.getNumeroFactura() : "Adelanto sin factura";
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto(truncar("Cobro " + pago.getNumeroPago() + " - " + pago.getMetodoPago().getDescripcion()
             + " - " + origen + nombreCliente, 500));
@@ -830,7 +841,6 @@ public class AsientoContableService {
         String nombreCliente = nombreCliente(destino.getCliente());
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto(truncar("Aplicación de saldo a favor (nota " + saldo.getNota().getId() + ") a factura "
             + destino.getNumeroFactura() + nombreCliente, 500));
@@ -884,7 +894,6 @@ public class AsientoContableService {
         CuentaContable cuentaBanco = cuentaContableDeCuentaBancaria(cuentaBancaria, documento);
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto(truncar("Devolución en dinero de saldo a favor (nota " + saldo.getNota().getId()
             + ") " + nombreCliente(saldo.getCliente()) + " — comprobante " + devolucion.getNumeroComprobante(), 500));
@@ -1055,7 +1064,6 @@ public class AsientoContableService {
         log.info("Generando reversión del asiento {}", original.getNumero());
 
         AsientoContable reversion = new AsientoContable();
-        reversion.setNumero(generarNumeroAsiento());
         validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, reversion, null);
         String sufijoMotivo = (motivo != null && !motivo.isBlank()) ? " - " + motivo.trim() : "";
         reversion.setConcepto(truncar("Reversión del asiento " + original.getNumero() + sufijoMotivo, 500));
@@ -1266,7 +1274,6 @@ public class AsientoContableService {
         String nombreCliente = nombreCliente(factura.getCliente());
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         asiento.setFecha(fecha);
         asiento.setConcepto(truncar("Venta según factura " + factura.getNumeroFactura() + nombreCliente, 500));
         asiento.setTipo(TipoAsiento.AUTOMATICO_VENTA);
@@ -1443,7 +1450,6 @@ public class AsientoContableService {
         CuentaContable cuentaPorPagar  = resolverCuenta(CLAVE_CPP_CUENTA_POR_PAGAR);
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         // La fecha del asiento es la del documento, o el primer período abierto si está cerrado (ADR-079 §3b)
         validarPeriodoAsiento(fecha, fecha, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO,
             asiento, "Cuenta por pagar " + cpp.getNumero());
@@ -1698,7 +1704,6 @@ public class AsientoContableService {
         BigDecimal bancoCrc = ConversionMoneda.montoEnCrc(pago.getMonto(), monedaPago, tipoCambioPago);
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         PoliticaPeriodoCerrado pol = politica != null ? politica : PoliticaPeriodoCerrado.RECHAZAR;
         validarPeriodoAsiento(fecha, fechaDoc, pol, asiento,
             pol == PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO ? "Compra de contado " + pago.getNumero() : null);
@@ -1878,7 +1883,6 @@ public class AsientoContableService {
                 ? resolverCuenta("NOMINA_INS_POR_PAGAR") : null;
 
         AsientoContable asiento = new AsientoContable();
-        asiento.setNumero(generarNumeroAsiento());
         validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto("Nómina " + nomina.getNumero() + " — período "
                 + nomina.getPeriodoInicio() + " / " + nomina.getPeriodoFin());
@@ -2037,26 +2041,6 @@ public class AsientoContableService {
     // ==================== UTILITIES ====================
 
     /**
-     * Genera el número de asiento automático.
-     * Formato: ASI-YYYY-####
-     * @return Número generado
-     */
-    private String generarNumeroAsiento() {
-        String anio = String.valueOf(LocalDate.now(clock).getYear());
-        Optional<String> ultimoNumero = asientoRepository.findUltimoNumeroDelAnio(anio);
-        
-        int siguiente = 1;
-        if (ultimoNumero.isPresent()) {
-            String[] partes = ultimoNumero.get().split("-");
-            if (partes.length == 3) {
-                siguiente = Integer.parseInt(partes[2]) + 1;
-            }
-        }
-        
-        return String.format("ASI-%s-%04d", anio, siguiente);
-    }
-    
-    /**
      * Valida los detalles de un asiento.
      * @param detalles Lista de detalles
      * @throws IllegalArgumentException si hay errores de validación
@@ -2099,6 +2083,11 @@ public class AsientoContableService {
 
     private LocalDate validarPeriodoAsiento(LocalDate fecha, LocalDate fechaOriginal,
             PoliticaPeriodoCerrado politica, AsientoContable destino, String origen) {
-        return validadorPeriodo.aplicar(fecha, fechaOriginal, politica, destino, origen);
+        LocalDate efectiva = validadorPeriodo.aplicar(fecha, fechaOriginal, politica, destino, origen);
+        // ADR-081 §3: el número sale de la fecha definitiva (tras el corrimiento) y de su año; uno existente no cambia
+        if (destino != null && (destino.getNumero() == null || destino.getNumero().isEmpty())) {
+            destino.setNumero(numeracion.asiento(efectiva));
+        }
+        return efectiva;
     }
 }

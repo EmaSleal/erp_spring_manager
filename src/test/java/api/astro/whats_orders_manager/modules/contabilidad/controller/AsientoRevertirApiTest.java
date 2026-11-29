@@ -18,6 +18,8 @@ import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioService;
 import api.astro.whats_orders_manager.shared.service.MonedaService;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureDataJpa
 @AutoConfigureTestDatabase
-@Import({AsientoContableService.class, AsientoContableMapper.class, DetalleAsientoMapper.class,
+@Import({NumeracionDocumentos.class, SecuenciaServiceJpa.class, AsientoContableService.class, AsientoContableMapper.class, DetalleAsientoMapper.class,
         PersistenceConfig.class, AuditorAwareImpl.class})
 @DisplayName("T-020 — API de reversión de asientos")
 class AsientoRevertirApiTest {
@@ -166,7 +168,8 @@ class AsientoRevertirApiTest {
 
     private Long contabilizado(TipoAsiento tipo) {
         AsientoContable a = new AsientoContable();
-        a.setNumero("ASI-2026-0001");
+        // número cargado sin pasar por la secuencia (como un dato histórico; en producción V66 la siembra)
+        a.setNumero("ASI-2026-0900");
         a.setFecha(LocalDate.of(2026, 9, 1));
         a.setConcepto("Asiento de prueba");
         a.setTipo(tipo);

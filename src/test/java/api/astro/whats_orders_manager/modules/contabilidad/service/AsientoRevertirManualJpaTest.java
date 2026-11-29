@@ -9,6 +9,8 @@ import api.astro.whats_orders_manager.modules.contabilidad.model.DetalleAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.DetalleAsientoRepository;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
-@Import(AsientoContableService.class)
+@Import({AsientoContableService.class, NumeracionDocumentos.class, SecuenciaServiceJpa.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("T-020 — revertir un asiento manual (H2)")
 class AsientoRevertirManualJpaTest {
@@ -150,7 +152,8 @@ class AsientoRevertirManualJpaTest {
 
     private AsientoContable manualContabilizado() {
         AsientoContable a = new AsientoContable();
-        a.setNumero("ASI-2026-0001");
+        // número cargado sin pasar por la secuencia (como un dato histórico; en producción V66 la siembra)
+        a.setNumero("ASI-2026-0900");
         a.setFecha(FECHA_ORIGINAL);
         a.setConcepto("Compra de suministros");
         a.setTipo(TipoAsiento.MANUAL);

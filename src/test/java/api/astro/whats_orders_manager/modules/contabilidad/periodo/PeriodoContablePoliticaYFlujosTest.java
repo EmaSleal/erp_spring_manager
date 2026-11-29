@@ -111,7 +111,6 @@ class PeriodoContablePoliticaYFlujosTest {
         cuentaActiva.setActiva(true);
         cuentaActiva.setAceptaMovimientos(true);
 
-        lenient().when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         lenient().when(asientoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(cuentaRepository.findById(anyLong())).thenReturn(Optional.of(cuentaActiva));
         lenient().when(cuentaRepository.countSubcuentas(anyLong())).thenReturn(0L);

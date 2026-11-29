@@ -36,6 +36,7 @@ import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorRe
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
 import api.astro.whats_orders_manager.modules.regimen.tope.TopeComprasRtsService;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,7 +47,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -73,6 +73,7 @@ public class CuentaPorPagarServiceImpl implements CuentaPorPagarService {
     private final TopeComprasRtsService topeComprasRtsService;
     /** T-058: tratamiento de IVA de la compra según el régimen de la empresa en la fecha y el del proveedor. */
     private final PoliticaIvaCompra politicaIvaCompra;
+    private final NumeracionDocumentos numeracion;
 
     private static final String NOMBRE_INDICE_COMPROBANTE = "uk_cpp_proveedor_comprobante";
 
@@ -226,7 +227,7 @@ public class CuentaPorPagarServiceImpl implements CuentaPorPagarService {
         }
 
         CuentaPorPagar cuenta = CuentaPorPagar.builder()
-            .numero(generarNumero())
+            .numero(numeracion.cuentaPorPagar(LocalDate.now(clock)))
             .proveedor(proveedor)
             .ordenCompra(oc)
             .descripcion(descripcion)
@@ -515,12 +516,5 @@ public class CuentaPorPagarServiceImpl implements CuentaPorPagarService {
             }
         }
         return false;
-    }
-
-    private synchronized String generarNumero() {
-        int anio = LocalDateTime.now().getYear();
-        Integer ultimo = cuentaRepository.findUltimoConsecutivo(anio);
-        int siguiente = (ultimo == null ? 0 : ultimo) + 1;
-        return String.format("CPP-%d-%05d", anio, siguiente);
     }
 }

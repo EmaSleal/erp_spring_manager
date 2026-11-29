@@ -31,7 +31,4 @@ public interface OrdenCompraRepository extends JpaRepository<OrdenCompra, Long> 
     List<OrdenCompra> findByEstadoOrderByFechaDesc(EstadoOrdenCompra estado);
 
     List<OrdenCompra> findByEstadoInOrderByFechaDesc(List<EstadoOrdenCompra> estados);
-
-    @Query("SELECT MAX(CAST(SUBSTRING(o.numero, 9) AS int)) FROM OrdenCompra o WHERE o.numero LIKE CONCAT('OC-', :anio, '-%')")
-    Integer findUltimoConsecutivo(int anio);
 }

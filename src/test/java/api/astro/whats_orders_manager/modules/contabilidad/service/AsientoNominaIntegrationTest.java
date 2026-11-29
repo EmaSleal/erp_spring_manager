@@ -567,7 +567,6 @@ class AsientoNominaIntegrationTest {
     private void seedAllKeys() {
         seedBaseKeys();
         // Stub generarNumeroAsiento() path
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
     }
 
     /** The six base NOMINA_* keys, without the entry-number stub (for tests that fail before numbering). */

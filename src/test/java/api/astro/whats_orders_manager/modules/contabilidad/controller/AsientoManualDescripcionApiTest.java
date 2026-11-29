@@ -17,6 +17,8 @@ import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioService;
 import api.astro.whats_orders_manager.shared.service.MonedaService;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -59,7 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureDataJpa
 @AutoConfigureTestDatabase
-@Import({AsientoContableService.class, AsientoContableMapper.class, DetalleAsientoMapper.class,
+@Import({NumeracionDocumentos.class, SecuenciaServiceJpa.class, AsientoContableService.class, AsientoContableMapper.class, DetalleAsientoMapper.class,
         PersistenceConfig.class, AuditorAwareImpl.class})
 @DisplayName("T-019 — API de asiento manual: descripción de línea y mensajes del servidor")
 class AsientoManualDescripcionApiTest {

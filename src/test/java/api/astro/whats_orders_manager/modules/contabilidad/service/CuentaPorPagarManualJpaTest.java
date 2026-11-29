@@ -23,6 +23,8 @@ import api.astro.whats_orders_manager.modules.proveedores.model.PagoProveedor;
 import api.astro.whats_orders_manager.modules.proveedores.model.Proveedor;
 import api.astro.whats_orders_manager.modules.proveedores.repository.PagoProveedorRepository;
 import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorRepository;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
-@Import({AsientoContableService.class, CuentaPorPagarServiceImpl.class, TipoCambioService.class,
+@Import({NumeracionDocumentos.class, SecuenciaServiceJpa.class, AsientoContableService.class, CuentaPorPagarServiceImpl.class, TipoCambioService.class,
         ComprobanteProveedorValidator.class, api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompraGeneral.class, api.astro.whats_orders_manager.config.ClockConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("CxP manual: asiento de compra en la misma transacción (H2)")

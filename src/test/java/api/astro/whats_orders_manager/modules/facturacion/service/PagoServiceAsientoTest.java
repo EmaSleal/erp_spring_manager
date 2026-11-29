@@ -145,7 +145,6 @@ class PagoServiceAsientoTest {
         banco.setActiva(true);
         banco.setCuentaContable(hojaBanco);
         when(cuentaBancariaService.resolverParaPago(eq(1), any(), anyString())).thenReturn(banco);
-        when(asientoRepository.findUltimoNumeroDelAnio(anyString())).thenReturn(Optional.empty());
         when(asientoRepository.save(any(AsientoContable.class))).thenAnswer(inv -> inv.getArgument(0));
 
         cliente = new Cliente();

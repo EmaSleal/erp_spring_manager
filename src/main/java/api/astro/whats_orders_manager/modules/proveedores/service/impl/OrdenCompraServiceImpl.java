@@ -22,6 +22,7 @@ import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorRe
 import api.astro.whats_orders_manager.modules.proveedores.service.OrdenCompraConFacturasException;
 import api.astro.whats_orders_manager.modules.proveedores.service.OrdenCompraService;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -47,12 +48,14 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     private final CuentaPorPagarRepository cuentaPorPagarRepository;
     private final Clock clock;
     private final boolean controlInventarioHabilitado;
+    private final NumeracionDocumentos numeracion;
 
     public OrdenCompraServiceImpl(OrdenCompraRepository ordenCompraRepository, ProveedorRepository proveedorRepository,
                                   ProductoRepository productoRepository, MovimientoInventarioService movimientoService,
                                   LoteProductoService loteService, TipoCambioService tipoCambioService,
                                   CuentaPorPagarRepository cuentaPorPagarRepository, Clock clock,
-                                  @Value("${inventario.control.habilitado}") boolean controlInventarioHabilitado) {
+                                  @Value("${inventario.control.habilitado}") boolean controlInventarioHabilitado,
+                                  NumeracionDocumentos numeracion) {
         this.ordenCompraRepository = ordenCompraRepository;
         this.proveedorRepository = proveedorRepository;
         this.productoRepository = productoRepository;
@@ -62,6 +65,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         this.cuentaPorPagarRepository = cuentaPorPagarRepository;
         this.clock = clock;
         this.controlInventarioHabilitado = controlInventarioHabilitado;
+        this.numeracion = numeracion;
     }
 
     @Override
@@ -80,7 +84,7 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         BigDecimal tipoCambio = tipoCambioService.resolverTipoCambioOperacion(moneda, moneda, dto.getTipoCambio(), fecha);
 
         OrdenCompra oc = OrdenCompra.builder()
-            .numero(generarNumero())
+            .numero(numeracion.ordenCompra(fecha))
             .proveedor(proveedor)
             .fecha(fecha)
             .fechaEntregaEsperada(dto.getFechaEntregaEsperada())
@@ -259,14 +263,5 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     @Transactional(readOnly = true)
     public List<OrdenCompra> findByEstado(EstadoOrdenCompra estado) {
         return ordenCompraRepository.findByEstadoOrderByFechaDesc(estado);
-    }
-
-    // ── Private helpers ───────────────────────────────────────────────────────
-
-    private synchronized String generarNumero() {
-        int anio = LocalDateTime.now().getYear();
-        Integer ultimo = ordenCompraRepository.findUltimoConsecutivo(anio);
-        int siguiente = (ultimo == null ? 0 : ultimo) + 1;
-        return String.format("OC-%d-%05d", anio, siguiente);
     }
 }

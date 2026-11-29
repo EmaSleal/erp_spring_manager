@@ -8,6 +8,8 @@ import api.astro.whats_orders_manager.modules.nomina.enums.EstadoNomina;
 import api.astro.whats_orders_manager.modules.nomina.enums.TipoNomina;
 import api.astro.whats_orders_manager.modules.nomina.model.DetalleNomina;
 import api.astro.whats_orders_manager.modules.nomina.model.Nomina;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaServiceJpa;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +40,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
-@Import({AsientoContableService.class, CalculoContableService.class})
+@Import({NumeracionDocumentos.class, SecuenciaServiceJpa.class, AsientoContableService.class, CalculoContableService.class})
 @DisplayName("Asiento de nómina en libro diario y mayor por periodo (H2)")
 class AsientoNominaFechaLibrosJpaTest {
 
