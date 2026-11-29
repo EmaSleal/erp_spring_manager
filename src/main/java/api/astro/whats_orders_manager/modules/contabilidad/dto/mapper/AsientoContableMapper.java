@@ -47,13 +47,15 @@ public class AsientoContableMapper {
             .idAsiento(asiento.getIdAsiento())
             .numero(asiento.getNumero())
             .fecha(asiento.getFecha())
+            .fechaOriginal(asiento.getFechaOriginal())
+            .motivoCorrimiento(asiento.getMotivoCorrimiento())
             .concepto(asiento.getConcepto())
             .tipo(asiento.getTipo())
             .estado(asiento.getEstado())
             .creadoPor(asiento.getCreadoPor())
             .modificadoPor(asiento.getModificadoPor())
-            .fechaCreacion(asiento.getFechaCreacion().toLocalDate())
-            .fechaModificacion(asiento.getFechaModificacion().toLocalDate())
+            .fechaCreacion(asiento.getFechaCreacion() != null ? asiento.getFechaCreacion().toLocalDate() : null)
+            .fechaModificacion(asiento.getFechaModificacion() != null ? asiento.getFechaModificacion().toLocalDate() : null)
             .build();
         
         // Información de factura
@@ -144,6 +146,8 @@ public class AsientoContableMapper {
             .idAsiento(asiento.getIdAsiento())
             .numero(asiento.getNumero())
             .fecha(asiento.getFecha())
+            .fechaOriginal(asiento.getFechaOriginal())
+            .motivoCorrimiento(asiento.getMotivoCorrimiento())
             .concepto(asiento.getConcepto())
             .tipo(asiento.getTipo())
             .estado(asiento.getEstado())

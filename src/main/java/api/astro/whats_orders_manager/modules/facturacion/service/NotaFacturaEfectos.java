@@ -110,8 +110,14 @@ public class NotaFacturaEfectos {
             log.warn("Factura {} sin asiento de venta vigente: la nota {} se aplica sin asiento contable",
                 factura.getNumeroFactura(), nota.getId());
         } else {
-            asientoContableService.generarAsientoNotaCredito(nota, ventas.get(0), fechaDelAsiento(nota), creditoCxc,
-                excedente);
+            LocalDate fechaPrevista = fechaDelAsiento(nota);
+            AsientoContable asientoNota = asientoContableService.generarAsientoNotaCredito(
+                nota, ventas.get(0), fechaPrevista, creditoCxc, excedente);
+            if (asientoNota != null && asientoNota.getFecha() != null && !asientoNota.getFecha().equals(fechaPrevista)) {
+                log.info("Nota {} corrida defensivamente al aplicar ACEPTADO: fecha contable {} -> {} (ADR-079 §3c)",
+                    nota.getId(), fechaPrevista, asientoNota.getFecha());
+                nota.setFechaContable(asientoNota.getFecha());
+            }
         }
 
         if (nota.esParcial()) {

@@ -28,6 +28,8 @@ public class AsientoContableDTO {
     private Long idAsiento;
     private String numero;
     private LocalDate fecha;
+    private LocalDate fechaOriginal;
+    private String motivoCorrimiento;
     private String concepto;
     private TipoAsiento tipo;
     private EstadoAsiento estado;

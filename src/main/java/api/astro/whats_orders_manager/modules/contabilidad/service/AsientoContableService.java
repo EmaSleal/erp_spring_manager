@@ -10,12 +10,15 @@ import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagar;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagarLinea;
 import api.astro.whats_orders_manager.modules.contabilidad.model.DetalleAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.model.ParametroContable;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.PoliticaPeriodoCerrado;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.ValidadorPeriodoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.DetalleAsientoRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.ParametroContableRepository;
 import api.astro.whats_orders_manager.modules.cliente.model.Cliente;
 import api.astro.whats_orders_manager.modules.facturacion.electronica.enums.MonedaFE;
+import api.astro.whats_orders_manager.modules.facturacion.electronica.util.HoraFiscal;
 import api.astro.whats_orders_manager.modules.facturacion.enums.CodigoReferenciaNota;
 import api.astro.whats_orders_manager.modules.facturacion.model.Factura;
 import api.astro.whats_orders_manager.modules.facturacion.model.NotaFactura;
@@ -28,8 +31,9 @@ import api.astro.whats_orders_manager.modules.facturacion.util.ConversionMoneda;
 import api.astro.whats_orders_manager.modules.nomina.model.DetalleNomina;
 import api.astro.whats_orders_manager.modules.nomina.model.Nomina;
 import api.astro.whats_orders_manager.modules.proveedores.model.PagoProveedor;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -37,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -59,7 +64,6 @@ import java.util.function.Function;
  * @since Sprint 5 - Fase 2
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
 public class AsientoContableService {
@@ -68,6 +72,24 @@ public class AsientoContableService {
     private final DetalleAsientoRepository detalleRepository;
     private final CuentaContableRepository cuentaRepository;
     private final ParametroContableRepository parametroContableRepository;
+    private final Clock clock;
+    private final ValidadorPeriodoAsiento validadorPeriodo;
+
+    @Autowired
+    public AsientoContableService(AsientoContableRepository asientoRepository, DetalleAsientoRepository detalleRepository,
+            CuentaContableRepository cuentaRepository, ParametroContableRepository parametroContableRepository,
+            @Nullable Clock clock, @Nullable ValidadorPeriodoAsiento validadorPeriodo) {
+        this.asientoRepository = asientoRepository; this.detalleRepository = detalleRepository;
+        this.cuentaRepository = cuentaRepository; this.parametroContableRepository = parametroContableRepository;
+        this.clock = clock != null ? clock : Clock.system(HoraFiscal.ZONA);
+        this.validadorPeriodo = validadorPeriodo != null ? validadorPeriodo : ValidadorPeriodoAsiento.sinCierres();
+    }
+
+    public AsientoContableService(AsientoContableRepository asientoRepository, DetalleAsientoRepository detalleRepository,
+            CuentaContableRepository cuentaRepository, ParametroContableRepository parametroContableRepository) {
+        this(asientoRepository, detalleRepository, cuentaRepository, parametroContableRepository,
+            Clock.system(HoraFiscal.ZONA), ValidadorPeriodoAsiento.sinCierres());
+    }
     
     /**
      * Obtiene todos los asientos con paginación.
@@ -185,6 +207,7 @@ public class AsientoContableService {
         
         // Sin fecha implícita (mismo criterio que ADR-014): un borrador sin fecha se rechaza
         validarFechaPresente(asiento.getFecha());
+        validarPeriodoAsiento(asiento.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         
         // Estado inicial: BORRADOR
         asiento.setEstado(EstadoAsiento.BORRADOR);
@@ -235,6 +258,8 @@ public class AsientoContableService {
         }
         
         validarFechaPresente(asientoActualizado.getFecha());
+        validarPeriodoAsiento(asiento.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, null, null);
+        validarPeriodoAsiento(asientoActualizado.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         validarTipoManual(asientoActualizado.getTipo());
         
         // Actualizar campos
@@ -273,6 +298,7 @@ public class AsientoContableService {
         if (!asiento.puedeModificarse()) {
             throw new IllegalArgumentException("No se pueden agregar detalles a un asiento " + asiento.getEstado());
         }
+        validarPeriodoAsiento(asiento.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         
         // Validar cuenta
         CuentaContable cuenta = cuentaRepository.findById(detalle.getCuenta().getIdCuenta())
@@ -310,6 +336,7 @@ public class AsientoContableService {
         }
         
         validarFechaPresente(asiento.getFecha());
+        validarPeriodoAsiento(asiento.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         
         // Validar que tenga al menos 2 detalles
         if (asiento.getDetalles() == null || asiento.getDetalles().size() < 2) {
@@ -352,19 +379,27 @@ public class AsientoContableService {
      */
     @Transactional
     public AsientoContable revertirManual(Long id, String motivo) {
+        return revertirManual(id, motivo, null);
+    }
+
+    @Transactional
+    public AsientoContable revertirManual(Long id, String motivo, LocalDate fechaReversion) {
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("El motivo de la reversión es obligatorio");
         }
         AsientoContable asiento = asientoRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("Asiento no encontrado"));
-
         String motivoRechazo = asiento.motivoNoReversibleDesdeContabilidad();
         if (motivoRechazo != null) {
             throw new IllegalStateException(motivoRechazo);
         }
-
-        log.info("Revirtiendo asiento {} desde Contabilidad", asiento.getNumero());
-        return generarAsientoReversion(asiento, motivo.trim());
+        LocalDate fechaEfectiva = fechaReversion != null ? fechaReversion : LocalDate.now(clock);
+        if (fechaEfectiva.isBefore(asiento.getFecha())) {
+            throw new IllegalArgumentException("La fecha de reversión no puede ser anterior a la fecha del asiento original ("
+                + asiento.getFecha() + ")");
+        }
+        log.info("Revirtiendo asiento {} desde Contabilidad con fecha {}", asiento.getNumero(), fechaEfectiva);
+        return generarAsientoReversion(asiento, motivo.trim(), fechaEfectiva, null);
     }
 
     /**
@@ -392,6 +427,7 @@ public class AsientoContableService {
                 "Solo se pueden eliminar asientos en borrador. Estado actual: " + asiento.getEstado()
             );
         }
+        validarPeriodoAsiento(asiento.getFecha(), null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         
         asientoRepository.delete(asiento);
         log.info("Asiento eliminado: {}", asiento.getNumero());
@@ -466,6 +502,10 @@ public class AsientoContableService {
             log.warn("Factura {} con total cero — no se genera asiento de venta", factura.getNumeroFactura());
             return null;
         }
+        boolean sustituta = factura.getFacturaSustituida() != null;
+        validarPeriodoAsiento(asiento.getFecha(), sustituta ? factura.getFechaEmision() : null,
+            sustituta ? PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO : PoliticaPeriodoCerrado.RECHAZAR,
+            asiento, sustituta ? "Factura sustituta " + factura.getNumeroFactura() : null);
 
         validarCuadre(asiento, "venta");
 
@@ -537,7 +577,9 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        asiento.setFecha(fecha);
+        LocalDate fechaDocNota = nota.getFechaEmision() != null ? nota.getFechaEmision().toLocalDate() : fecha;
+        validarPeriodoAsiento(fecha, fechaDocNota, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO,
+            asiento, "Nota de crédito " + nota.getId());
         asiento.setConcepto(truncar("Nota de crédito " + nota.getId() + " (código " + nota.getCodigoReferencia()
             + ") sobre factura " + factura.getNumeroFactura() + nombreCliente, 500));
         asiento.setTipo(TipoAsiento.AUTOMATICO_NOTA_CREDITO);
@@ -719,7 +761,7 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        asiento.setFecha(fecha);
+        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto(truncar("Cobro " + pago.getNumeroPago() + " - " + pago.getMetodoPago().getDescripcion()
             + " - " + origen + nombreCliente, 500));
         asiento.setTipo(TipoAsiento.AUTOMATICO_PAGO);
@@ -789,7 +831,7 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        asiento.setFecha(fecha);
+        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto(truncar("Aplicación de saldo a favor (nota " + saldo.getNota().getId() + ") a factura "
             + destino.getNumeroFactura() + nombreCliente, 500));
         asiento.setTipo(TipoAsiento.AUTOMATICO_PAGO);
@@ -843,7 +885,7 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        asiento.setFecha(fecha);
+        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto(truncar("Devolución en dinero de saldo a favor (nota " + saldo.getNota().getId()
             + ") " + nombreCliente(saldo.getCliente()) + " — comprobante " + devolucion.getNumeroComprobante(), 500));
         asiento.setTipo(TipoAsiento.AUTOMATICO_DEVOLUCION_SALDO_FAVOR);
@@ -979,7 +1021,7 @@ public class AsientoContableService {
      */
     @Transactional
     public AsientoContable generarAsientoReversion(AsientoContable original, String motivo) {
-        return generarAsientoReversion(original, motivo, LocalDate.now(), null);
+        return generarAsientoReversion(original, motivo, LocalDate.now(clock), null);
     }
 
     /**
@@ -1014,7 +1056,7 @@ public class AsientoContableService {
 
         AsientoContable reversion = new AsientoContable();
         reversion.setNumero(generarNumeroAsiento());
-        reversion.setFecha(fecha);
+        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, reversion, null);
         String sufijoMotivo = (motivo != null && !motivo.isBlank()) ? " - " + motivo.trim() : "";
         reversion.setConcepto(truncar("Reversión del asiento " + original.getNumero() + sufijoMotivo, 500));
         reversion.setTipo(original.getTipo());
@@ -1144,7 +1186,8 @@ public class AsientoContableService {
         log.info("Montos de la factura {} cambiaron — se revierte y regenera el asiento de venta",
             factura.getNumeroFactura());
         for (AsientoContable vigente : vigentes) {
-            generarAsientoReversion(vigente, "Modificación de montos de la factura " + factura.getNumeroFactura());
+            generarAsientoReversion(vigente, "Modificación de montos de la factura " + factura.getNumeroFactura(),
+                vigente.getFecha(), null);
         }
         return generarAsientoVenta(factura);
     }
@@ -1401,8 +1444,9 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        // La fecha del asiento es la del documento, coherente con el tipo de cambio con que se convierte
-        asiento.setFecha(fecha);
+        // La fecha del asiento es la del documento, o el primer período abierto si está cerrado (ADR-079 §3b)
+        validarPeriodoAsiento(fecha, fecha, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO,
+            asiento, "Cuenta por pagar " + cpp.getNumero());
         asiento.setConcepto(truncar(concepto, 500));
         asiento.setTipo(TipoAsiento.AUTOMATICO_COMPRA);
         asiento.setEstado(EstadoAsiento.BORRADOR);
@@ -1654,7 +1698,7 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        asiento.setFecha(fecha);
+        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto("Pago proveedor " + pago.getNumero() + " — " + pago.getMetodoPago());
         asiento.setTipo(TipoAsiento.AUTOMATICO_GASTO);
         asiento.setEstado(EstadoAsiento.BORRADOR);
@@ -1827,7 +1871,7 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        asiento.setFecha(fecha);
+        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
         asiento.setConcepto("Nómina " + nomina.getNumero() + " — período "
                 + nomina.getPeriodoInicio() + " / " + nomina.getPeriodoFin());
         asiento.setTipo(TipoAsiento.AUTOMATICO_NOMINA);
@@ -1990,7 +2034,7 @@ public class AsientoContableService {
      * @return Número generado
      */
     private String generarNumeroAsiento() {
-        String anio = String.valueOf(LocalDate.now().getYear());
+        String anio = String.valueOf(LocalDate.now(clock).getYear());
         Optional<String> ultimoNumero = asientoRepository.findUltimoNumeroDelAnio(anio);
         
         int siguiente = 1;
@@ -2043,5 +2087,10 @@ public class AsientoContableService {
         if (fecha == null) {
             throw new IllegalArgumentException("La fecha del asiento es obligatoria");
         }
+    }
+
+    private LocalDate validarPeriodoAsiento(LocalDate fecha, LocalDate fechaOriginal,
+            PoliticaPeriodoCerrado politica, AsientoContable destino, String origen) {
+        return validadorPeriodo.aplicar(fecha, fechaOriginal, politica, destino, origen);
     }
 }

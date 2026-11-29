@@ -62,7 +62,8 @@ public class CompraContadoRestController {
             return ResponseEntity.ok(ResponseDTO.success(
                 "Compra de contado registrada: " + resultado.numeroCuentaPorPagar(), resultado));
         } catch (ComprobanteProveedorDuplicadoException | ProrrataNoConfiguradaException
-                 | OrdenCompraNoAdmiteFacturaException | RegimenNoDefinidoException e) {
+                 | OrdenCompraNoAdmiteFacturaException | RegimenNoDefinidoException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ResponseDTO.error(e.getMessage()));

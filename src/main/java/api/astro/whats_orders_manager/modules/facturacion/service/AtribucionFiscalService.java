@@ -1,10 +1,12 @@
 package api.astro.whats_orders_manager.modules.facturacion.service;
 
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.ValidadorPeriodoAsiento;
 import api.astro.whats_orders_manager.modules.facturacion.enums.CodigoReferenciaNota;
 import api.astro.whats_orders_manager.modules.facturacion.enums.PeriodoAtribucion;
 import api.astro.whats_orders_manager.modules.facturacion.model.Factura;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -37,10 +39,13 @@ public class AtribucionFiscalService {
 
     /** Atribución configurada por código; los códigos sin propiedad usan el valor por defecto del código. */
     private final Map<CodigoReferenciaNota, PeriodoAtribucion> configuradas = new EnumMap<>(CodigoReferenciaNota.class);
+    private final ValidadorPeriodoAsiento validadorPeriodo;
 
     /** Lee {@code facturacion.notas.atribucion.codigo-NN} de cada código con regla; si falta, rige el valor por defecto. */
     @Autowired
-    public AtribucionFiscalService(Environment env) {
+    public AtribucionFiscalService(Environment env,
+                                   @Nullable ValidadorPeriodoAsiento validadorPeriodo) {
+        this.validadorPeriodo = validadorPeriodo != null ? validadorPeriodo : ValidadorPeriodoAsiento.sinCierres();
         for (CodigoReferenciaNota c : CodigoReferenciaNota.values()) {
             if (c.getPeriodoAtribucion() != null) {
                 String valor = env.getProperty(PREFIJO_PROPIEDAD + c.getCodigo());
@@ -51,8 +56,19 @@ public class AtribucionFiscalService {
         }
     }
 
+    /** Constructor para pruebas sin cierre de períodos. */
+    public AtribucionFiscalService(Environment env) {
+        this(env, ValidadorPeriodoAsiento.sinCierres());
+    }
+
     /** Solo el código 15 configurado (atajo para pruebas). */
     public AtribucionFiscalService(String atribucionCodigo15) {
+        this(atribucionCodigo15, ValidadorPeriodoAsiento.sinCierres());
+    }
+
+    /** Solo el código 15 configurado con validador de períodos explícito (atajo para pruebas). */
+    public AtribucionFiscalService(String atribucionCodigo15, ValidadorPeriodoAsiento validadorPeriodo) {
+        this.validadorPeriodo = validadorPeriodo != null ? validadorPeriodo : ValidadorPeriodoAsiento.sinCierres();
         configuradas.put(CodigoReferenciaNota.SUSTITUYE_COMPROBANTE_ERROR_MATERIAL,
             parsear(PROPIEDAD_CODIGO_15, atribucionCodigo15));
     }
@@ -67,14 +83,14 @@ public class AtribucionFiscalService {
     }
 
     /**
-     * Único punto de la fecha contable (ADR-050 §1): hoy es la fecha del documento. Cuando exista el cierre de
-     * períodos (P-018) este método la reemplazará por el primer período abierto; ningún otro código decide la fecha.
+     * Único punto de la fecha contable (ADR-050 §1, ADR-079 §3b): si el mes del documento está abierto, devuelve
+     * {@code fechaDocumento}; si está cerrado, la corre al día 1 del primer período abierto.
      */
     public LocalDate fechaContable(LocalDate fechaDocumento) {
         if (fechaDocumento == null) {
             throw new IllegalArgumentException("La fecha del documento es obligatoria");
         }
-        return fechaDocumento;
+        return validadorPeriodo.primerDiaAbiertoDesde(fechaDocumento);
     }
 
     /** Atribución que rige para un código: la configurada o, si no hay propiedad, el valor por defecto del código. */

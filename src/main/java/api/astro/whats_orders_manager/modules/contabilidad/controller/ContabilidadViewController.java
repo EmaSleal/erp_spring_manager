@@ -233,6 +233,17 @@ public class ContabilidadViewController {
             true
         ));
 
+        // Períodos y cierre (ADR-079)
+        modulos.add(new ModuloDTO(
+            "Períodos y cierre",
+            "Cierre mensual, foto de totales e historial",
+            "fas fa-calendar-check",
+            "var(--contabilidad-parametros)",
+            "/contabilidad/periodos",
+            true,
+            true
+        ));
+
         log.debug("Submódulos de contabilidad cargados: {}", modulos.size());
         return modulos;
     }

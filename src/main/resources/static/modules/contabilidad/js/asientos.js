@@ -143,7 +143,7 @@ function renderizarAsientos(asientos) {
                     </button>` : ''}
                     ${asiento.puedeRevertirse ? `
                     <button type="button" class="btn btn-outline-danger" 
-                            onclick="revertirAsiento(${id})"
+                            onclick="revertirAsiento(${id}, '${escapeHtml(asiento.fecha || '')}')"
                             title="Revertir">
                         <i class="fas fa-undo"></i>
                     </button>` : ''}
@@ -503,33 +503,57 @@ async function contabilizarAsiento() {
 }
 
 /**
- * Revierte un asiento contabilizado (ADR-023): pide un motivo obligatorio, crea la reversión y
- * navega a ella. El original queda contabilizado y enlazado con su reversión.
+ * Revierte un asiento contabilizado (ADR-023, ADR-079 §4b): pide motivo obligatorio y fecha de reversión
+ * (por defecto hoy, mayor o igual a la fecha original y en período abierto), crea la reversión y navega a ella.
  * @param {number} id - ID del asiento a revertir
+ * @param {string} [fechaOriginal] - Fecha ISO (AAAA-MM-DD) del asiento original
  */
-async function revertirAsiento(id) {
-    const { value: motivo, isConfirmed } = await Swal.fire({
+async function revertirAsiento(id, fechaOriginal = '') {
+    const hoyIso = new Date().toLocaleDateString('en-CA');
+    const minAttr = fechaOriginal ? `min="${escapeHtml(fechaOriginal)}"` : '';
+    const { value: formValues, isConfirmed } = await Swal.fire({
         title: '¿Revertir este asiento?',
-        text: 'Se creará un asiento de reversión con las líneas invertidas, fechado hoy. El asiento original no se modifica.',
         icon: 'warning',
-        input: 'textarea',
-        inputLabel: 'Motivo de la reversión',
-        inputPlaceholder: 'Indique el motivo (obligatorio)',
-        inputAttributes: { maxlength: '400' },
+        html: `
+            <p class="text-muted small mb-3">Se creará un asiento de reversión con las líneas invertidas. El asiento original no se modifica.</p>
+            <div class="text-start mb-3">
+                <label for="swalFechaReversion" class="form-label fw-semibold">Fecha de reversión</label>
+                <input type="date" id="swalFechaReversion" class="form-control" value="${hoyIso}" ${minAttr}>
+            </div>
+            <div class="text-start">
+                <label for="swalMotivoReversion" class="form-label fw-semibold">Motivo de la reversión</label>
+                <textarea id="swalMotivoReversion" class="form-control" rows="3" maxlength="400"
+                          placeholder="Indique el motivo (obligatorio)"></textarea>
+            </div>
+        `,
         showCancelButton: true,
         confirmButtonColor: '#008040',
         cancelButtonColor: '#F44336',
         confirmButtonText: 'Sí, revertir',
         cancelButtonText: 'Cancelar',
-        inputValidator: (valor) => (!valor || !valor.trim()) ? 'El motivo de la reversión es obligatorio' : undefined
+        preConfirm: () => {
+            const fecha = document.getElementById('swalFechaReversion')?.value || '';
+            const motivo = (document.getElementById('swalMotivoReversion')?.value || '').trim();
+            if (!motivo) {
+                Swal.showValidationMessage('El motivo de la reversión es obligatorio');
+                return false;
+            }
+            if (fechaOriginal && fecha && fecha < fechaOriginal) {
+                Swal.showValidationMessage(`La fecha de reversión no puede ser anterior a ${fechaOriginal}`);
+                return false;
+            }
+            return { motivo, fecha };
+        }
     });
 
-    if (!isConfirmed) {
+    if (!isConfirmed || !formValues) {
         return;
     }
 
     try {
-        const reversion = await httpPost(`/contabilidad/asientos/api/${Number(id)}/revertir`, { motivo: motivo.trim() });
+        const payload = { motivo: formValues.motivo };
+        if (formValues.fecha) payload.fecha = formValues.fecha;
+        const reversion = await httpPost(`/contabilidad/asientos/api/${Number(id)}/revertir`, payload);
         showToast('success', `Asiento revertido: se creó ${reversion.numero}`);
         setTimeout(() => window.location.href = `/contabilidad/asientos/${Number(reversion.idAsiento)}`, 1500);
     } catch (error) {

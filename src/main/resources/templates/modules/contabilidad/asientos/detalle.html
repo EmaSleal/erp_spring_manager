@@ -53,7 +53,7 @@
                     </button>
                     <button type="button" class="btn btn-danger" 
                             th:if="${asiento.puedeRevertirse}"
-                            onclick="revertirAsiento(asientoId)"
+                            onclick="revertirAsiento(asientoId, asientoFecha)"
                             sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'CONTABILIDAD_ANULAR')">
                         <i class="fas fa-undo"></i> Revertir
                     </button>
@@ -76,6 +76,14 @@
                                             <td><strong th:text="${asiento.numero}">ASI-001</strong></td>
                                         </tr>
                                         <tr th:replace="~{shared/fragments/detail-field :: detailRow('Fecha:', ${#temporals.format(asiento.fecha, 'dd/MM/yyyy')})}"></tr>
+                                        <tr th:if="${asiento.fechaOriginal != null}" id="asiento-fecha-original">
+                                            <th class="text-muted">Fecha original:</th>
+                                            <td th:text="${#temporals.format(asiento.fechaOriginal, 'dd/MM/yyyy')}">01/01/2026</td>
+                                        </tr>
+                                        <tr th:if="${asiento.motivoCorrimiento != null}" id="asiento-motivo-corrimiento">
+                                            <th class="text-muted">Corrimiento:</th>
+                                            <td><span class="badge bg-info text-dark text-wrap text-start" th:text="${asiento.motivoCorrimiento}">Motivo</span></td>
+                                        </tr>
                                         <tr>
                                             <th class="text-muted">Tipo:</th>
                                             <td>
@@ -280,6 +288,7 @@
     <script th:src="@{/modules/contabilidad/js/asientos.js}"></script>
     <script th:inline="javascript">
         const asientoId = /*[[${asiento.idAsiento}]]*/ 0;
+        const asientoFecha = /*[[${asiento.fecha != null ? asiento.fecha.toString() : ''}]]*/ '';
     </script>
 </body>
 </html>
