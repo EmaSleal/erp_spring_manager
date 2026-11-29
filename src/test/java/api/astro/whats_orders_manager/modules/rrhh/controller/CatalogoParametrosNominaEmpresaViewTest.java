@@ -1,7 +1,9 @@
 package api.astro.whats_orders_manager.modules.rrhh.controller;
 
 import api.astro.whats_orders_manager.modules.facturacion.electronica.util.HoraFiscal;
+import api.astro.whats_orders_manager.modules.rrhh.model.ParametroCCSS;
 import api.astro.whats_orders_manager.modules.rrhh.model.ParametroNominaEmpresa;
+import api.astro.whats_orders_manager.modules.rrhh.model.TramoImpuestoSalario;
 import api.astro.whats_orders_manager.modules.rrhh.service.ParametroCCSSService;
 import api.astro.whats_orders_manager.modules.rrhh.service.ParametroNominaEmpresaService;
 import api.astro.whats_orders_manager.modules.rrhh.service.SalarioMinimoService;
@@ -33,7 +35,9 @@ import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -57,8 +61,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * protected by RRHH_VER_CATALOGO_SALARIAL, rendered with the real Thymeleaf template.
  */
 @SpringJUnitWebConfig(CatalogoParametrosNominaEmpresaViewTest.Config.class)
-@DisplayName("CatalogoRegulatorioViewController — parámetros de nómina de la empresa")
+@DisplayName("CatalogoRegulatorioViewController — parámetros de nómina de la empresa y avisos de tramos")
 class CatalogoParametrosNominaEmpresaViewTest {
+
+    static class MutableClock extends Clock {
+        private Instant instant = LocalDate.of(2026, 6, 15).atStartOfDay(HoraFiscal.ZONA).toInstant();
+
+        void setDate(LocalDate date) {
+            this.instant = date.atStartOfDay(HoraFiscal.ZONA).toInstant();
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return HoraFiscal.ZONA;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return Clock.fixed(instant, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+    }
 
     @Configuration
     @EnableWebMvc
@@ -93,10 +120,18 @@ class CatalogoParametrosNominaEmpresaViewTest {
         }
 
         @Bean
+        MutableClock mutableClock() {
+            return new MutableClock();
+        }
+
+        @Bean
         CatalogoRegulatorioViewController catalogoRegulatorioViewController(
-                ParametroCCSSService ccss, ParametroNominaEmpresaService empresa, TramoImpuestoSalarioService tramos) {
+                ParametroCCSSService ccss,
+                ParametroNominaEmpresaService empresa,
+                TramoImpuestoSalarioService tramos,
+                MutableClock clock) {
             return new CatalogoRegulatorioViewController(
-                    ccss, empresa, tramos, mock(SalarioMinimoService.class), Clock.system(HoraFiscal.ZONA));
+                    ccss, empresa, tramos, mock(SalarioMinimoService.class), clock);
         }
 
         @Bean
@@ -142,11 +177,15 @@ class CatalogoParametrosNominaEmpresaViewTest {
     @Autowired
     private TramoImpuestoSalarioService tramoImpuestoSalarioService;
 
+    @Autowired
+    private MutableClock clock;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         reset(permisoService, parametroCCSSService, parametroNominaEmpresaService, tramoImpuestoSalarioService);
+        clock.setDate(LocalDate.now(HoraFiscal.ZONA));
         when(permisoService.tienePermisoPorCodigo(anyString(), anyString())).thenReturn(false);
         when(permisoService.tienePermisoPorCodigo(eq("rrhh"), eq("RRHH_VER_CATALOGO_SALARIAL"))).thenReturn(true);
         when(parametroCCSSService.findVigenteByFecha(any())).thenThrow(new NoSuchElementException("sin CCSS"));
@@ -240,11 +279,127 @@ class CatalogoParametrosNominaEmpresaViewTest {
                 assertThat(info.getMethodsCondition().getMethods()).isEqualTo(Set.of(RequestMethod.GET)));
     }
 
+    @Test
+    @DisplayName("T-062 current year missing on 2026-06-15 → warning for 2026, no warning for 2027")
+    void sinTramosAnioActual_muestraAvisoActualYNoSiguiente() throws Exception {
+        clock.setDate(LocalDate.of(2026, 6, 15));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2026)).thenReturn(List.of());
+
+        mockMvc.perform(get("/rrhh/catalogos/parametros-ccss").with(user("rrhh")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("aviso-tramos-anio-actual")))
+                .andExpect(content().string(containsString(
+                        "No hay tramos de impuesto al salario cargados para el año 2026")))
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-siguiente"))));
+
+        verify(tramoImpuestoSalarioService, never()).findByAnioVigencia(2027);
+    }
+
+    @Test
+    @DisplayName("T-062 current year present on 2026-11-30 (before Dec 1), next year missing → no warnings")
+    void antesDeDiciembre_tramosActualesPresentes_sinAvisos() throws Exception {
+        clock.setDate(LocalDate.of(2026, 11, 30));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2026)).thenReturn(List.of(buildTramo(2026)));
+
+        mockMvc.perform(get("/rrhh/catalogos/parametros-ccss").with(user("rrhh")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-actual"))))
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-siguiente"))));
+
+        verify(tramoImpuestoSalarioService, never()).findByAnioVigencia(2027);
+    }
+
+    @Test
+    @DisplayName("T-062 current year present on 2026-12-01, next year missing → warning for 2027 only")
+    void primeroDeDiciembre_sinTramosSiguiente_muestraAvisoSiguiente() throws Exception {
+        clock.setDate(LocalDate.of(2026, 12, 1));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2026)).thenReturn(List.of(buildTramo(2026)));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2027)).thenReturn(List.of());
+
+        mockMvc.perform(get("/rrhh/catalogos/parametros-ccss").with(user("rrhh")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-actual"))))
+                .andExpect(content().string(containsString("aviso-tramos-anio-siguiente")))
+                .andExpect(content().string(containsString(
+                        "No hay tramos de impuesto al salario cargados para el año 2027")));
+    }
+
+    @Test
+    @DisplayName("T-062 current and next year both present on 2026-12-15 → no warnings")
+    void diciembre_ambosAniosPresentes_sinAvisos() throws Exception {
+        clock.setDate(LocalDate.of(2026, 12, 15));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2026)).thenReturn(List.of(buildTramo(2026)));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2027)).thenReturn(List.of(buildTramo(2027)));
+
+        mockMvc.perform(get("/rrhh/catalogos/parametros-ccss").with(user("rrhh")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-actual"))))
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-siguiente"))));
+    }
+
+    @Test
+    @DisplayName("T-062 both current and next year missing on 2026-12-01 → warnings for both 2026 and 2027")
+    void primeroDeDiciembre_ambosAniosFaltantes_muestraAmbosAvisos() throws Exception {
+        clock.setDate(LocalDate.of(2026, 12, 1));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2026)).thenReturn(List.of());
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2027)).thenReturn(List.of());
+
+        mockMvc.perform(get("/rrhh/catalogos/parametros-ccss").with(user("rrhh")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("aviso-tramos-anio-actual")))
+                .andExpect(content().string(containsString(
+                        "No hay tramos de impuesto al salario cargados para el año 2026")))
+                .andExpect(content().string(containsString("aviso-tramos-anio-siguiente")))
+                .andExpect(content().string(containsString(
+                        "No hay tramos de impuesto al salario cargados para el año 2027")));
+    }
+
+    @Test
+    @DisplayName("T-062 tax brackets card header uses injected Clock year instead of system clock")
+    void conParametroCcssYTramos_muestraAnioDelRelojEnEncabezado() throws Exception {
+        clock.setDate(LocalDate.of(2028, 3, 10));
+        doReturn(buildCcss()).when(parametroCCSSService).findVigenteByFecha(LocalDate.of(2028, 3, 10));
+        when(tramoImpuestoSalarioService.findByAnioVigencia(2028)).thenReturn(List.of(buildTramo(2028)));
+
+        mockMvc.perform(get("/rrhh/catalogos/parametros-ccss").with(user("rrhh")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Tramos renta salarial")))
+                .andExpect(content().string(containsString(">2028<")))
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-actual"))))
+                .andExpect(content().string(not(containsString("aviso-tramos-anio-siguiente"))));
+    }
+
     private ParametroNominaEmpresa build(String tasa, LocalDate desde, LocalDate hasta) {
         ParametroNominaEmpresa p = new ParametroNominaEmpresa();
         p.setPorcentajeAportePatronalAse(new BigDecimal(tasa));
         p.setVigenciaDesde(desde);
         p.setVigenciaHasta(hasta);
         return p;
+    }
+
+    private ParametroCCSS buildCcss() {
+        ParametroCCSS c = new ParametroCCSS();
+        c.setPorcentajeObrero(new BigDecimal("0.1083"));
+        c.setPorcentajePatronal(new BigDecimal("0.2683"));
+        c.setPorcentajeSem(new BigDecimal("0.0550"));
+        c.setPorcentajeIvmObrero(new BigDecimal("0.0433"));
+        c.setPorcentajeBpObrero(new BigDecimal("0.0100"));
+        c.setPorcentajeFcl(new BigDecimal("0.0150"));
+        c.setPorcentajeRop(new BigDecimal("0.0325"));
+        c.setBaseMinimaContributivaSem(new BigDecimal("350000"));
+        c.setBaseMinimaContributivaIvm(new BigDecimal("330000"));
+        c.setVigenciaDesde(LocalDate.of(2026, 1, 1));
+        return c;
+    }
+
+    private TramoImpuestoSalario buildTramo(int anio) {
+        TramoImpuestoSalario t = new TramoImpuestoSalario();
+        t.setAnioVigencia(anio);
+        t.setLimiteInferior(BigDecimal.ZERO);
+        t.setLimiteSuperior(new BigDecimal("918000"));
+        t.setPorcentaje(BigDecimal.ZERO);
+        t.setCreditoPorHijo(new BigDecimal("1710"));
+        t.setCreditoPorConyuge(new BigDecimal("2590"));
+        return t;
     }
 }
