@@ -136,8 +136,9 @@ function updateBreadcrumbs() {
         // Módulo Productos
         'productos': 'Productos',
         
-        // Módulo Facturas
-        'facturas': 'Facturas',
+        // Módulo Facturación
+        'facturas': 'Facturación',
+        'lista': 'Facturas',
         'ver': 'Ver Detalle',
         
         // Módulo Configuración
@@ -199,17 +200,38 @@ function updateBreadcrumbs() {
         return;
     }
     
-    // === MÓDULO FACTURAS ===
+    // === MÓDULO FACTURACIÓN ===
     if (path.startsWith('/facturas')) {
-        addBreadcrumb(breadcrumbsContainer, 'Facturas', '/facturas', false);
-        
-        if (path === '/facturas/form') {
+        if (path === '/facturas' || path === '/facturas/') {
+            addBreadcrumb(breadcrumbsContainer, 'Facturación', '/facturas', true);
+            return;
+        }
+        addBreadcrumb(breadcrumbsContainer, 'Facturación', '/facturas', false);
+
+        if (path === '/facturas/lista') {
+            addBreadcrumb(breadcrumbsContainer, 'Facturas', path, true);
+        } else if (path === '/facturas/comprobantes') {
+            addBreadcrumb(breadcrumbsContainer, 'Comprobantes Electrónicos', path, true);
+        } else if (path === '/facturas/notas-credito') {
+            addBreadcrumb(breadcrumbsContainer, 'Notas de crédito', path, true);
+        } else if (path.match(/^\/facturas\/notas-credito\/\d+$/)) {
+            const id = path.split('/').pop();
+            addBreadcrumb(breadcrumbsContainer, 'Notas de crédito', '/facturas/notas-credito', false);
+            addBreadcrumb(breadcrumbsContainer, `Detalle #${id}`, path, true);
+        } else if (path === '/facturas/configuracion-hacienda') {
+            addBreadcrumb(breadcrumbsContainer, 'Configuración Hacienda', path, true);
+        } else if (path === '/facturas/entregas') {
+            addBreadcrumb(breadcrumbsContainer, 'Entregas por correo', path, true);
+        } else if (path === '/facturas/form') {
+            addBreadcrumb(breadcrumbsContainer, 'Facturas', '/facturas/lista', false);
             addBreadcrumb(breadcrumbsContainer, 'Nueva Factura', path, true);
         } else if (path.match(/\/facturas\/editar\/\d+/)) {
             const id = path.split('/').pop();
+            addBreadcrumb(breadcrumbsContainer, 'Facturas', '/facturas/lista', false);
             addBreadcrumb(breadcrumbsContainer, `Editar Factura #${id}`, path, true);
         } else if (path.match(/\/facturas\/ver\/\d+/)) {
             const id = path.split('/').pop();
+            addBreadcrumb(breadcrumbsContainer, 'Facturas', '/facturas/lista', false);
             addBreadcrumb(breadcrumbsContainer, `Ver Factura #${id}`, path, true);
         }
         return;

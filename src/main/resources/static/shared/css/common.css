@@ -499,6 +499,8 @@ a:hover {
 .text-module-rrhh { color: var(--module-rrhh); }
 .bg-module-usuarios { background-color: var(--module-usuarios); }
 .text-module-usuarios { color: var(--module-usuarios); }
+.bg-module-facturas { background-color: var(--module-facturas); }
+.text-module-facturas { color: var(--module-facturas); }
 
 /* Badge de Tipo de Cuenta Contable — CAPITAL necesita un 5to hue propio,
    distinguible de ACTIVO (bg-success), PASIVO (bg-danger), INGRESO (bg-info)
@@ -970,4 +972,19 @@ a:hover {
 .module-usuarios-scope .form-control:focus {
     border-color: var(--module-usuarios-dark);
     box-shadow: 0 0 0 3px rgba(92, 120, 133, 0.1);
+}
+
+/* Scope de acento por módulo — Facturación */
+.module-facturas-scope .form-check-input:checked {
+    background-color: var(--module-facturas-dark);
+    border-color: var(--module-facturas-dark);
+}
+
+.module-facturas-scope .switch-input:checked {
+    background-color: var(--module-facturas-dark);
+}
+
+.module-facturas-scope .form-control:focus {
+    border-color: var(--module-facturas-dark);
+    box-shadow: 0 0 0 3px rgba(57, 132, 60, 0.1);
 }

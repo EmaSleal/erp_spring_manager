@@ -19,13 +19,13 @@
     <main class="main-content">
         <div class="container-fluid py-4">
             <!-- Breadcrumbs -->
-            <div th:replace="~{shared/fragments/page-header :: breadcrumbNested('/facturas', 'fas fa-file-invoice', 'Facturas', 'fas fa-file-signature', 'Comprobantes Electrónicos')}"></div>
+            <div th:replace="~{shared/fragments/page-header :: breadcrumbNested('/facturas', 'fas fa-file-invoice', 'Facturación', 'fas fa-file-signature', 'Comprobantes Electrónicos')}"></div>
 
             <!-- Header Section -->
             <div class="page-header mb-4">
                 <div th:replace="~{shared/fragments/page-header :: pageHeaderContent('fas fa-file-signature', 'text-primary', 'Comprobantes', 'Electrónicos', 'Gestión de facturación electrónica - Hacienda CR')}"></div>
                 <div class="page-header-actions">
-                    <a th:replace="~{shared/fragments/back-button :: backButton('/facturas', 'Volver', 'Volver a Facturas')}"></a>
+                    <a th:replace="~{shared/fragments/back-button :: backButton('/facturas', 'Volver a Facturación', 'Volver a Facturación')}"></a>
                     <a th:href="@{/facturas/configuracion-hacienda}" class="btn btn-outline-secondary"
                        sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'FACTURA_EDITAR')"
                        data-bs-toggle="tooltip" data-bs-placement="bottom" title="Configuración de Hacienda">

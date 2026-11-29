@@ -15,7 +15,7 @@
     <!-- Main Content -->
     <main class="main-content">
         <div class="container-fluid py-4">
-            <!-- Breadcrumbs (3 niveles) -->
+            <!-- Breadcrumbs (4 niveles) -->
             <nav aria-label="breadcrumb" class="mb-3">
                 <ol class="breadcrumb">
                     <li class="breadcrumb-item">
@@ -25,6 +25,11 @@
                     </li>
                     <li class="breadcrumb-item">
                         <a th:href="@{/facturas}" class="text-decoration-none">
+                            <i class="fas fa-file-invoice me-1"></i>Facturación
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a th:href="@{/facturas/lista}" class="text-decoration-none">
                             <i class="fas fa-file-invoice-dollar me-1"></i>Facturas
                         </a>
                     </li>
@@ -43,7 +48,7 @@
                     <p class="text-muted mb-0">Actualiza los datos de la factura y sus líneas de productos</p>
                 </div>
                 <div class="d-flex gap-2">
-                    <a th:replace="~{shared/fragments/back-button :: backButtonSimple('/facturas', 'Volver a Facturas')}"></a>
+                    <a th:replace="~{shared/fragments/back-button :: backButtonSimple('/facturas/lista', 'Volver a Facturas')}"></a>
                 </div>
             </div>
 
@@ -174,7 +179,7 @@
                     </div>
 
                     <div class="d-flex justify-content-end mt-4 gap-2">
-                        <a th:href="@{/facturas}" class="btn btn-secondary">
+                        <a th:href="@{/facturas/lista}" class="btn btn-secondary">
                             <i class="fas fa-times me-2"></i>Cancelar
                         </a>
                         <button type="button" onclick="guardarLineas()" class="btn btn-primary">

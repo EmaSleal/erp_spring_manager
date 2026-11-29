@@ -215,7 +215,7 @@ class ComprobanteExternoIT {
     }
 
     private String inicio() throws Exception {
-        return mockMvc.perform(get("/facturas/inicio").with(user(USUARIO).roles("ADMIN")))
+        return mockMvc.perform(get("/facturas").with(user(USUARIO).roles("ADMIN")))
                 .andReturn().getResponse().getContentAsString();
     }
 
@@ -352,7 +352,7 @@ class ComprobanteExternoIT {
 
         assertThat(html).contains("id=\"aviso-cierre\"");
         assertThat(html).containsPattern("id=\"aviso-cierre-cantidad\"[^>]*>\\s*3\\s*<");
-        assertThat(html).contains("estadoFE=pendiente_cierre");
+        assertThat(html).contains("/facturas/lista?estadoFE=pendiente_cierre");
     }
 
     @Test
