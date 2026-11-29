@@ -1,5 +1,6 @@
 package api.astro.whats_orders_manager.modules.rrhh.controller;
 
+import api.astro.whats_orders_manager.modules.facturacion.electronica.util.HoraFiscal;
 import api.astro.whats_orders_manager.modules.rrhh.model.ParametroNominaEmpresa;
 import api.astro.whats_orders_manager.modules.rrhh.service.ParametroCCSSService;
 import api.astro.whats_orders_manager.modules.rrhh.service.ParametroNominaEmpresaService;
@@ -31,6 +32,7 @@ import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -93,7 +95,8 @@ class CatalogoParametrosNominaEmpresaViewTest {
         @Bean
         CatalogoRegulatorioViewController catalogoRegulatorioViewController(
                 ParametroCCSSService ccss, ParametroNominaEmpresaService empresa, TramoImpuestoSalarioService tramos) {
-            return new CatalogoRegulatorioViewController(ccss, empresa, tramos, mock(SalarioMinimoService.class));
+            return new CatalogoRegulatorioViewController(
+                    ccss, empresa, tramos, mock(SalarioMinimoService.class), Clock.system(HoraFiscal.ZONA));
         }
 
         @Bean

@@ -124,6 +124,7 @@ public class NominaService {
      * @throws IllegalStateException if estado is not BORRADOR
      * @throws IllegalStateException if no CCSS parameters exist for periodoFin
      * @throws IllegalStateException if no company payroll parameters (ASE rate) exist for periodoFin
+     * @throws IllegalStateException if no income tax brackets exist for the year of periodoFin
      */
     @Transactional
     public NominaDTO calcular(Long nominaId) {
@@ -146,8 +147,13 @@ public class NominaService {
                         "No hay parámetros de nómina de la empresa vigentes para la fecha: "
                                 + nomina.getPeriodoFin()));
 
+        int anio = nomina.getPeriodoFin().getYear();
         List<TramoImpuestoSalario> tramos = tramoImpuestoSalarioRepository
-                .findByAnioVigenciaOrderByLimiteInferiorAsc(nomina.getPeriodoFin().getYear());
+                .findByAnioVigenciaOrderByLimiteInferiorAsc(anio);
+        if (tramos.isEmpty()) {
+            throw new IllegalStateException(
+                    "No hay tramos de impuesto al salario para el año " + anio);
+        }
 
         // Clear existing detalles (recalculation support)
         nomina.getDetalles().clear();
