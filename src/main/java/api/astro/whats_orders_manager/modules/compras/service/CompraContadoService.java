@@ -4,7 +4,9 @@ import api.astro.whats_orders_manager.modules.compras.dto.CompraContadoDTO;
 import api.astro.whats_orders_manager.modules.compras.dto.CompraContadoResultadoDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.dto.CuentaPorPagarDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.dto.CuentaPorPagarLineaDTO;
+import api.astro.whats_orders_manager.modules.contabilidad.model.AsientoContable;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagar;
+import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CuentaPorPagarService;
 import api.astro.whats_orders_manager.modules.politicas.PoliticaIvaCompra;
 import api.astro.whats_orders_manager.modules.proveedores.dto.PagoProveedorDTO;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -46,6 +49,7 @@ public class CompraContadoService {
     private final PagoProveedorService pagoProveedorService;
     private final PoliticaIvaCompra politicaIvaCompra;
     private final AdjuntoComprobanteService adjuntoService;
+    private final AsientoContableRepository asientoContableRepository;
 
     @Transactional
     public CompraContadoResultadoDTO registrar(CompraContadoDTO dto, AdjuntoComprobante adjunto, Usuario usuario) {
@@ -60,9 +64,15 @@ public class CompraContadoService {
         var creada = cuentaPorPagarService.crearConAdvertencias(armarCuenta(dto, proveedor));
         CuentaPorPagar cuenta = creada.cuenta();
 
-        // 3. el pago por el total, con el método elegido (EFECTIVO = caja general, sin cuenta bancaria)
+        // 3. el pago por el total, con el método elegido (EFECTIVO = caja general, sin cuenta bancaria).
+        //    ADR-079 §3b (T-064): si el comprobante corresponde a un mes cerrado, el asiento del pago usa
+        //    la misma fecha contable que el de la CxP (corrido al primer período abierto) conservando pago.fecha.
+        LocalDate fechaContableCxp = asientoContableRepository.findAsientosCompraVigentes(cuenta.getId()).stream()
+            .map(AsientoContable::getFecha)
+            .findFirst()
+            .orElse(dto.getFechaComprobante());
         MetodoPagoProveedor metodo = dto.getMetodoPago() != null ? dto.getMetodoPago() : MetodoPagoProveedor.EFECTIVO;
-        PagoProveedor pago = pagoProveedorService.registrarPago(PagoProveedorDTO.builder()
+        PagoProveedor pago = pagoProveedorService.registrarPagoCompraContado(PagoProveedorDTO.builder()
             .cuentaPorPagarId(cuenta.getId())
             .monto(cuenta.getMonto())
             .metodoPago(metodo)
@@ -70,7 +80,7 @@ public class CompraContadoService {
             .referencia(dto.getReferencia())
             .fecha(dto.getFechaComprobante())
             .notas(DESCRIPCION_POR_DEFECTO)
-            .build(), usuario);
+            .build(), fechaContableCxp, usuario);
 
         // 4. el adjunto, al final: si escribir el archivo falla se revierte todo; si la transacción se revierte después, se borra
         if (adjunto != null) {

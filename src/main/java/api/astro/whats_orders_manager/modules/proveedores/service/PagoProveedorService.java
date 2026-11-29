@@ -14,6 +14,13 @@ public interface PagoProveedorService {
 
     PagoProveedor registrarPago(PagoProveedorDTO dto, Usuario usuario);
 
+    /**
+     * Registra el pago inmediato de una compra de contado (T-064, ADR-079 §3b): conserva la fecha del documento
+     * en {@code PagoProveedor.fecha} y usa {@code fechaContableAsiento} (con corrimiento al primer período abierto
+     * y trazabilidad) para alinear el asiento del pago con el de su CxP.
+     */
+    PagoProveedor registrarPagoCompraContado(PagoProveedorDTO dto, LocalDate fechaContableAsiento, Usuario usuario);
+
     void anularPago(Long pagoId, Usuario usuario);
 
     PagoProveedor findById(Long id);

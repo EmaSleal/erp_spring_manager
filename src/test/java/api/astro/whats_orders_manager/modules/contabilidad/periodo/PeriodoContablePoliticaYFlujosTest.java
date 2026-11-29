@@ -12,6 +12,7 @@ import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagarL
 import api.astro.whats_orders_manager.modules.contabilidad.model.DetalleAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.model.ParametroContable;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.EstadoPeriodoContable;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.PoliticaPeriodoCerrado;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.repository.PeriodoContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.ValidadorPeriodoAsiento;
@@ -152,7 +153,7 @@ class PeriodoContablePoliticaYFlujosTest {
             "public AsientoContable generarAsientoDevolucionSaldoFavor(",
             "public AsientoContable generarAsientoReversion(AsientoContable original, String motivo, LocalDate fecha,",
             "public AsientoContable generarAsientoCompra(",
-            "public AsientoContable generarAsientoPagoProveedor(",
+            "public AsientoContable generarAsientoPagoProveedor(PagoProveedor pago, LocalDate fechaContable,",
             "public AsientoContable generarAsientoNomina("
         );
         for (String firma : flujosDirectos) {
@@ -174,50 +175,77 @@ class PeriodoContablePoliticaYFlujosTest {
         assertThat(definiciones).isEqualTo(1);
     }
 
-    // ==================== CRITERIO 5: 409 EN PERÍODO CERRADO ====================
+    // ==================== CRITERIO 5: 409 EN PERÍODO CERRADO (UNA PRUEBA POR FLUJO) ====================
 
     @Test
-    @DisplayName("Criterio 5a: asiento manual (crear, editar, agregarDetalle, contabilizar, eliminar) en mes cerrado -> 409")
-    void asientoManual_enMesCerrado_lanzaPeriodoCerrado() {
-        AsientoContable borradorCerrado = asientoBorrador(1L, LocalDate.of(2026, 10, 15));
-        when(asientoRepository.findById(1L)).thenReturn(Optional.of(borradorCerrado));
-
+    @DisplayName("Criterio 5a-1: asiento manual crear en mes cerrado -> 409")
+    void asientoManualCrear_enMesCerrado_lanzaPeriodoCerrado() {
         assertThatThrownBy(() -> service.crear(asientoBorrador(null, LocalDate.of(2026, 10, 15))))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
+    }
 
-        AsientoContable actualizadoAbierto = asientoBorrador(null, LocalDate.of(2026, 11, 5));
-        assertThatThrownBy(() -> service.actualizar(1L, actualizadoAbierto))
+    @Test
+    @DisplayName("Criterio 5a-2: asiento manual editar (desde o hacia mes cerrado) -> 409")
+    void asientoManualEditar_enMesCerrado_lanzaPeriodoCerrado() {
+        when(asientoRepository.findById(1L)).thenReturn(Optional.of(asientoBorrador(1L, LocalDate.of(2026, 10, 15))));
+        assertThatThrownBy(() -> service.actualizar(1L, asientoBorrador(null, LocalDate.of(2026, 11, 5))))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
 
-        AsientoContable borradorAbierto = asientoBorrador(2L, LocalDate.of(2026, 11, 5));
-        when(asientoRepository.findById(2L)).thenReturn(Optional.of(borradorAbierto));
+        when(asientoRepository.findById(2L)).thenReturn(Optional.of(asientoBorrador(2L, LocalDate.of(2026, 11, 5))));
         assertThatThrownBy(() -> service.actualizar(2L, asientoBorrador(null, LocalDate.of(2026, 10, 20))))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
+    }
 
+    @Test
+    @DisplayName("Criterio 5a-3: asiento manual agregarDetalle en mes cerrado -> 409")
+    void asientoManualAgregarDetalle_enMesCerrado_lanzaPeriodoCerrado() {
+        when(asientoRepository.findById(1L)).thenReturn(Optional.of(asientoBorrador(1L, LocalDate.of(2026, 10, 15))));
         DetalleAsiento det = new DetalleAsiento();
         det.setCuenta(cuentaActiva);
         det.setDebe(new BigDecimal("100.00"));
         assertThatThrownBy(() -> service.agregarDetalle(1L, det))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
+    }
 
+    @Test
+    @DisplayName("Criterio 5a-4: asiento manual contabilizar en mes cerrado -> 409")
+    void asientoManualContabilizar_enMesCerrado_lanzaPeriodoCerrado() {
+        when(asientoRepository.findById(1L)).thenReturn(Optional.of(asientoBorrador(1L, LocalDate.of(2026, 10, 15))));
         assertThatThrownBy(() -> service.contabilizar(1L))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
+    }
 
+    @Test
+    @DisplayName("Criterio 5a-5: asiento manual eliminar en mes cerrado -> 409")
+    void asientoManualEliminar_enMesCerrado_lanzaPeriodoCerrado() {
+        when(asientoRepository.findById(1L)).thenReturn(Optional.of(asientoBorrador(1L, LocalDate.of(2026, 10, 15))));
         assertThatThrownBy(() -> service.eliminar(1L))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
     }
 
     @Test
-    @DisplayName("Criterio 5b: venta normal en mes cerrado -> PeriodoContableCerradoException")
+    @DisplayName("Criterio 5b-1: venta normal en mes cerrado -> PeriodoContableCerradoException")
     void venta_enMesCerrado_rechazada() {
         Factura factura = facturaBasica(100, LocalDate.of(2026, 10, 18), new BigDecimal("11300.00"));
         assertThatThrownBy(() -> service.generarAsientoVenta(factura))
+            .isInstanceOf(PeriodoContableCerradoException.class)
+            .hasMessage("El periodo 10-2026 está cerrado");
+    }
+
+    @Test
+    @DisplayName("Criterio 5b-2 y 8: edición de factura (sincronizarAsientoVenta) en mes cerrado -> 409")
+    void edicionFactura_enMesCerrado_rechazada() {
+        Factura facOct = facturaBasica(502, LocalDate.of(2026, 10, 15), new BigDecimal("22600.00"));
+        AsientoContable ventaOct = asientoContabilizado(92L, LocalDate.of(2026, 10, 15), TipoAsiento.AUTOMATICO_VENTA);
+        when(asientoRepository.findAsientosVentaVigentes(502L)).thenReturn(List.of(ventaOct));
+
+        assertThatThrownBy(() -> service.sincronizarAsientoVenta(facOct))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
     }
@@ -240,7 +268,7 @@ class PeriodoContablePoliticaYFlujosTest {
     }
 
     @Test
-    @DisplayName("Criterio 5d: pago a proveedor en mes cerrado -> PeriodoContableCerradoException")
+    @DisplayName("Criterio 5d y Rev1-3: pago a proveedor independiente en mes cerrado -> PeriodoContableCerradoException")
     void pagoProveedor_enMesCerrado_rechazado() {
         CuentaPorPagar cpp = new CuentaPorPagar();
         cpp.setNumero("CXP-2026-0001");
@@ -258,8 +286,8 @@ class PeriodoContablePoliticaYFlujosTest {
     }
 
     @Test
-    @DisplayName("Criterio 5e: aplicación y devolución de saldo a favor en mes cerrado -> PeriodoContableCerradoException")
-    void saldoFavor_enMesCerrado_rechazado() {
+    @DisplayName("Criterio 5e-1: aplicación de saldo a favor en mes cerrado -> PeriodoContableCerradoException")
+    void aplicacionSaldoFavor_enMesCerrado_rechazada() {
         NotaFactura nota = NotaFactura.builder().id(9L).build();
         SaldoFavorCliente saldo = new SaldoFavorCliente();
         saldo.setId(3L);
@@ -275,7 +303,16 @@ class PeriodoContablePoliticaYFlujosTest {
                 saldo, destino, pago, calcAp, LocalDate.of(2026, 10, 25)))
             .isInstanceOf(PeriodoContableCerradoException.class)
             .hasMessage("El periodo 10-2026 está cerrado");
+    }
 
+    @Test
+    @DisplayName("Criterio 5e-2: devolución de saldo a favor en mes cerrado -> PeriodoContableCerradoException")
+    void devolucionSaldoFavor_enMesCerrado_rechazada() {
+        NotaFactura nota = NotaFactura.builder().id(9L).build();
+        SaldoFavorCliente saldo = new SaldoFavorCliente();
+        saldo.setId(3L);
+        saldo.setMoneda("CRC");
+        saldo.setNota(nota);
         DevolucionSaldoFavor dev = new DevolucionSaldoFavor();
         dev.setId(4L);
         dev.setNumeroComprobante("COMP-1");
@@ -395,6 +432,29 @@ class PeriodoContablePoliticaYFlujosTest {
     }
 
     @Test
+    @DisplayName("Criterio 6d y Rev1-1/2: pago de compra de contado en mes cerrado usa fecha contable de la CxP con trazabilidad y conserva pago.fecha")
+    void pagoCompraContado_enMesCerrado_seCorreConTrazabilidadYConservaFechaPago() {
+        when(periodoRepository.existsByAnioAndMesAndEstado(2026, 11, EstadoPeriodoContable.CERRADO)).thenReturn(true);
+        CuentaPorPagar cpp = new CuentaPorPagar();
+        cpp.setNumero("CXP-2026-0100");
+        cpp.setMoneda(MonedaFE.CRC);
+        PagoProveedor pago = new PagoProveedor();
+        pago.setNumero("PP-2026-0100");
+        pago.setFecha(LocalDate.of(2026, 10, 15));
+        pago.setMetodoPago(MetodoPagoProveedor.EFECTIVO);
+        pago.setMonto(new BigDecimal("10000.00"));
+        pago.setCuentaPorPagar(cpp);
+
+        AsientoContable asiento = service.generarAsientoPagoProveedor(
+            pago, LocalDate.of(2026, 12, 1), PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO);
+
+        assertThat(asiento.getFecha()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(asiento.getFechaOriginal()).isEqualTo(LocalDate.of(2026, 10, 15));
+        assertThat(asiento.getMotivoCorrimiento()).contains("Compra de contado").contains("10-2026").contains("12-2026");
+        assertThat(pago.getFecha()).isEqualTo(LocalDate.of(2026, 10, 15));
+    }
+
+    @Test
     @DisplayName("Criterio 7: NotaFacturaEfectos corre defensivamente al llegar ACEPTADO con mes ya cerrado y sale de EN_TRAMITE")
     void notaFacturaEfectos_aceptadoConMesYaCerrado_correYSaleDeEnTramite() {
         NotaFacturaRepository notaRepo = mock(NotaFacturaRepository.class);
@@ -505,26 +565,45 @@ class PeriodoContablePoliticaYFlujosTest {
     }
 
     @Test
-    @DisplayName("Criterio 10: anulaciones de factura sin FE, cobro, CxP y pago a proveedor usan fecha de hoy vía Clock")
-    void anulacionesDocumentos_usanFechaDeHoyViaClock() {
+    @DisplayName("Criterio 10a: anulación de factura sin FE usa fecha de hoy vía Clock")
+    void anulacionFacturaSinFe_usaFechaDeHoyViaClock() {
         AsientoContable origVenta = asientoContabilizado(70L, LocalDate.of(2026, 11, 5), TipoAsiento.AUTOMATICO_VENTA);
-        AsientoContable origPago = asientoContabilizado(71L, LocalDate.of(2026, 11, 6), TipoAsiento.AUTOMATICO_PAGO);
-        AsientoContable origCompra = asientoContabilizado(72L, LocalDate.of(2026, 11, 7), TipoAsiento.AUTOMATICO_COMPRA);
-        AsientoContable origPagoProv = asientoContabilizado(73L, LocalDate.of(2026, 11, 8), TipoAsiento.AUTOMATICO_GASTO);
-
         when(asientoRepository.findAsientosVentaVigentes(10L)).thenReturn(List.of(origVenta));
-        when(asientoRepository.findAsientosPagoVigentes(20L)).thenReturn(List.of(origPago));
-        when(asientoRepository.findAsientosCompraVigentes(30L)).thenReturn(List.of(origCompra));
-        when(asientoRepository.findAsientosPagoProveedorVigentes(40L)).thenReturn(List.of(origPagoProv));
-
         Factura f = facturaBasica(10, LocalDate.of(2026, 11, 5), new BigDecimal("1000.00"));
-        Pago p = new Pago(); p.setIdPago(20L);
-        CuentaPorPagar cpp = new CuentaPorPagar(); cpp.setId(30L);
-        PagoProveedor pp = new PagoProveedor(); pp.setId(40L);
 
         assertThat(service.revertirAsientoVenta(f, "Anulada").get(0).getFecha()).isEqualTo(HOY);
+    }
+
+    @Test
+    @DisplayName("Criterio 10b: anulación de cobro usa fecha de hoy vía Clock")
+    void anulacionCobro_usaFechaDeHoyViaClock() {
+        AsientoContable origPago = asientoContabilizado(71L, LocalDate.of(2026, 11, 6), TipoAsiento.AUTOMATICO_PAGO);
+        when(asientoRepository.findAsientosPagoVigentes(20L)).thenReturn(List.of(origPago));
+        Pago p = new Pago();
+        p.setIdPago(20L);
+
         assertThat(service.revertirAsientoPago(p, "Anulado").get(0).getFecha()).isEqualTo(HOY);
+    }
+
+    @Test
+    @DisplayName("Criterio 10c: anulación de CxP usa fecha de hoy vía Clock")
+    void anulacionCxp_usaFechaDeHoyViaClock() {
+        AsientoContable origCompra = asientoContabilizado(72L, LocalDate.of(2026, 11, 7), TipoAsiento.AUTOMATICO_COMPRA);
+        when(asientoRepository.findAsientosCompraVigentes(30L)).thenReturn(List.of(origCompra));
+        CuentaPorPagar cpp = new CuentaPorPagar();
+        cpp.setId(30L);
+
         assertThat(service.revertirAsientoCompra(cpp, "Anulada").get(0).getFecha()).isEqualTo(HOY);
+    }
+
+    @Test
+    @DisplayName("Criterio 10d: anulación de pago a proveedor usa fecha de hoy vía Clock")
+    void anulacionPagoProveedor_usaFechaDeHoyViaClock() {
+        AsientoContable origPagoProv = asientoContabilizado(73L, LocalDate.of(2026, 11, 8), TipoAsiento.AUTOMATICO_GASTO);
+        when(asientoRepository.findAsientosPagoProveedorVigentes(40L)).thenReturn(List.of(origPagoProv));
+        PagoProveedor pp = new PagoProveedor();
+        pp.setId(40L);
+
         assertThat(service.revertirAsientoPagoProveedor(pp, "Anulado").get(0).getFecha()).isEqualTo(HOY);
     }
 

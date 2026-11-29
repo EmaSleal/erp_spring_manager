@@ -6,22 +6,28 @@ import api.astro.whats_orders_manager.modules.compras.dto.CompraContadoResultado
 import api.astro.whats_orders_manager.modules.compras.service.AdjuntoComprobante;
 import api.astro.whats_orders_manager.modules.compras.service.AdjuntoComprobanteService;
 import api.astro.whats_orders_manager.modules.compras.service.CompraContadoService;
+import api.astro.whats_orders_manager.modules.contabilidad.dto.CuentaPorPagarDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.dto.CuentaPorPagarLineaDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.TipoCuenta;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.TratamientoIvaCompra;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
+import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagar;
 import api.astro.whats_orders_manager.modules.contabilidad.model.ParametroContable;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaPorPagarRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.ParametroContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.service.ComprobanteProveedorDuplicadoException;
+import api.astro.whats_orders_manager.modules.contabilidad.service.CuentaPorPagarService;
 import api.astro.whats_orders_manager.modules.facturacion.electronica.service.ConfiguracionHaciendaService;
 import api.astro.whats_orders_manager.modules.facturacion.electronica.service.HaciendaApiService;
+import api.astro.whats_orders_manager.modules.proveedores.dto.PagoProveedorDTO;
 import api.astro.whats_orders_manager.modules.proveedores.enums.MetodoPagoProveedor;
 import api.astro.whats_orders_manager.modules.proveedores.enums.RegimenHacienda;
 import api.astro.whats_orders_manager.modules.proveedores.enums.TipoProveedor;
 import api.astro.whats_orders_manager.modules.proveedores.model.Proveedor;
 import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorRepository;
+import api.astro.whats_orders_manager.modules.proveedores.service.PagoProveedorService;
 import api.astro.whats_orders_manager.modules.regimen.service.RegimenNoDefinidoException;
 import api.astro.whats_orders_manager.modules.regimen.service.RegimenTributarioService;
 import api.astro.whats_orders_manager.modules.regimen.tope.TopeComprasRtsService;
@@ -79,6 +85,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import org.springframework.http.MediaType;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -127,6 +135,8 @@ class CompraContadoIT {
     @MockitoSpyBean private AdjuntoComprobanteService adjuntoService;
 
     @Autowired private CompraContadoService compraService;
+    @Autowired private CuentaPorPagarService cuentaPorPagarService;
+    @Autowired private PagoProveedorService pagoProveedorService;
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private RegimenTributarioService regimenServicio;
@@ -145,6 +155,7 @@ class CompraContadoIT {
         tx = new TransactionTemplate(transactionManager);
         reset(topeService, proveedorRepository, cuentaPorPagarRepository, adjuntoService);
         when(permisoService.tienePermisoPorCodigo(any(), anyString())).thenReturn(true);
+        jdbc.update("DELETE FROM periodos_contables");
         jdbc.update("DELETE FROM regimen_tributario");
         jdbc.update("INSERT INTO regimen_tributario (regimen, vigente_desde, nota, fecha_registro) VALUES "
                 + "('SIMPLIFICADO', '2000-01-01', 'T-058 IT', NOW()), ('GENERAL', '2026-09-01', 'T-058 IT', NOW())");
@@ -379,6 +390,72 @@ class CompraContadoIT {
                         .with(user(USUARIO)).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Ya existe una cuenta por pagar de este proveedor con el comprobante F-13"));
+    }
+
+    // ── T-064 (ADR-079 §3b): compra de contado vs pago independiente en mes cerrado ──
+
+    @Test
+    @DisplayName("T-064: compra de contado con comprobante del 15-10-2026 (oct y nov cerrados) corre ambos asientos a 2026-12-01 y conserva fechas del documento")
+    void compraContado_mesCerrado_asientosCxpYPagoCorridosAlPrimerAbierto() {
+        jdbc.update("INSERT INTO periodos_contables (anio, mes, estado, fecha_cierre) VALUES (2026, 10, 'CERRADO', NOW()), (2026, 11, 'CERRADO', NOW())");
+        Proveedor p = proveedor(RegimenHacienda.SIMPLIFICADO);
+        LocalDate fechaDoc = LocalDate.of(2026, 10, 15);
+
+        CompraContadoResultadoDTO r = compraService.registrar(
+                dto(p, "F-T064-CONTADO", fechaDoc, null, "0", MetodoPagoProveedor.EFECTIVO), null, usuario);
+
+        assertThat(jdbc.queryForObject("SELECT fecha_emision FROM cuentas_por_pagar WHERE id = ?", LocalDate.class, r.cuentaPorPagarId()))
+                .isEqualTo(fechaDoc);
+        assertThat(jdbc.queryForObject("SELECT fecha FROM pagos_proveedor WHERE id = ?", LocalDate.class, r.pagoId()))
+                .as("La fecha del documento del pago no cambia").isEqualTo(fechaDoc);
+
+        var asientoCxp = jdbc.queryForMap(
+                "SELECT fecha, fecha_original, motivo_corrimiento FROM asientos_contables WHERE cuenta_por_pagar_id = ? AND pago_proveedor_id IS NULL",
+                r.cuentaPorPagarId());
+        assertThat(((java.sql.Date) asientoCxp.get("fecha")).toLocalDate()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(((java.sql.Date) asientoCxp.get("fecha_original")).toLocalDate()).isEqualTo(fechaDoc);
+        assertThat((String) asientoCxp.get("motivo_corrimiento")).contains("10-2026").contains("12-2026");
+
+        var asientoPago = jdbc.queryForMap(
+                "SELECT fecha, fecha_original, motivo_corrimiento FROM asientos_contables WHERE pago_proveedor_id = ?",
+                r.pagoId());
+        assertThat(((java.sql.Date) asientoPago.get("fecha")).toLocalDate()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(((java.sql.Date) asientoPago.get("fecha_original")).toLocalDate()).isEqualTo(fechaDoc);
+        assertThat((String) asientoPago.get("motivo_corrimiento")).contains("10-2026").contains("12-2026");
+    }
+
+    @Test
+    @DisplayName("T-064 no regresión: pago a proveedor independiente con fecha en mes cerrado sigue devolviendo 409")
+    void pagoProveedorIndependiente_mesCerrado_devuelve409() throws Exception {
+        jdbc.update("INSERT INTO periodos_contables (anio, mes, estado, fecha_cierre) VALUES (2026, 10, 'CERRADO', NOW())");
+        Proveedor p = proveedor(RegimenHacienda.SIMPLIFICADO);
+        CuentaPorPagar cxp = cuentaPorPagarService.crear(CuentaPorPagarDTO.builder()
+                .proveedorId(p.getId())
+                .descripcion("CxP crédito en mes cerrado")
+                .numeroComprobanteProveedor("F-T064-IND")
+                .fechaComprobante(LocalDate.of(2026, 10, 15))
+                .lineas(List.of(new CuentaPorPagarLineaDTO("Compra", comprasId, "08",
+                        new BigDecimal("1000.00"), BigDecimal.ZERO, TratamientoIvaCompra.NO_ACREDITABLE, null)))
+                .build());
+
+        assertThatThrownBy(() -> pagoProveedorService.registrarPago(PagoProveedorDTO.builder()
+                        .cuentaPorPagarId(cxp.getId())
+                        .monto(new BigDecimal("1000.00"))
+                        .metodoPago(MetodoPagoProveedor.EFECTIVO)
+                        .fecha(LocalDate.of(2026, 10, 15))
+                        .build(), usuario))
+                .isInstanceOf(PeriodoContableCerradoException.class)
+                .hasMessage("El periodo 10-2026 está cerrado");
+
+        mockMvc.perform(post("/api/cuentas-pagar/" + cxp.getId() + "/pagos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"monto\":1000.00,\"metodoPago\":\"EFECTIVO\",\"fecha\":\"2026-10-15\"}")
+                        .with(user(USUARIO)).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("El periodo 10-2026 está cerrado"));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pagos_proveedor WHERE cuenta_por_pagar_id = ?", Integer.class, cxp.getId()))
+                .isZero();
     }
 
     // ── Ayudas ───────────────────────────────────────────────────────────────

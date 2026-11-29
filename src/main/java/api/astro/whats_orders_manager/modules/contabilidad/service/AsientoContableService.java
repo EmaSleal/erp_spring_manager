@@ -1662,8 +1662,9 @@ public class AsientoContableService {
      *                               hoja no es una hoja activa, o el asiento no cuadra
      */
     @Transactional
-    public AsientoContable generarAsientoPagoProveedor(PagoProveedor pago) {
-        LocalDate fecha = fechaEconomica(pago.getFecha(), "El pago a proveedor " + pago.getNumero(), "fecha");
+    public AsientoContable generarAsientoPagoProveedor(PagoProveedor pago, LocalDate fechaContable, PoliticaPeriodoCerrado politica) {
+        LocalDate fechaDoc = fechaEconomica(pago.getFecha(), "El pago a proveedor " + pago.getNumero(), "fecha");
+        LocalDate fecha = fechaContable != null ? fechaContable : fechaDoc;
 
         if (pago.getMetodoPago() == null) {
             throw new IllegalStateException("El pago a proveedor " + pago.getNumero() + " no tiene método de pago");
@@ -1698,7 +1699,9 @@ public class AsientoContableService {
 
         AsientoContable asiento = new AsientoContable();
         asiento.setNumero(generarNumeroAsiento());
-        validarPeriodoAsiento(fecha, null, PoliticaPeriodoCerrado.RECHAZAR, asiento, null);
+        PoliticaPeriodoCerrado pol = politica != null ? politica : PoliticaPeriodoCerrado.RECHAZAR;
+        validarPeriodoAsiento(fecha, fechaDoc, pol, asiento,
+            pol == PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO ? "Compra de contado " + pago.getNumero() : null);
         asiento.setConcepto("Pago proveedor " + pago.getNumero() + " — " + pago.getMetodoPago());
         asiento.setTipo(TipoAsiento.AUTOMATICO_GASTO);
         asiento.setEstado(EstadoAsiento.BORRADOR);
@@ -1727,6 +1730,11 @@ public class AsientoContableService {
 
         log.info("Supplier payment journal entry {} posted for pago {}", guardado.getNumero(), pago.getNumero());
         return guardado;
+    }
+
+    @Transactional
+    public AsientoContable generarAsientoPagoProveedor(PagoProveedor pago) {
+        return generarAsientoPagoProveedor(pago, null, PoliticaPeriodoCerrado.RECHAZAR);
     }
 
     /**

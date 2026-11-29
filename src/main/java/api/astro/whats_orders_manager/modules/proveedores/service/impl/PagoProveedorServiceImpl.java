@@ -4,6 +4,7 @@ import api.astro.whats_orders_manager.modules.configuracion.model.CuentaBancaria
 import api.astro.whats_orders_manager.modules.configuracion.service.CuentaBancariaService;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.EstadoCuentaPorPagar;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagar;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.PoliticaPeriodoCerrado;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaPorPagarRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoContableService;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CuentaPorPagarService;
@@ -43,6 +44,17 @@ public class PagoProveedorServiceImpl implements PagoProveedorService {
     @Override
     @Transactional
     public PagoProveedor registrarPago(PagoProveedorDTO dto, Usuario usuario) {
+        return registrarPagoInterno(dto, usuario, null, PoliticaPeriodoCerrado.RECHAZAR);
+    }
+
+    @Override
+    @Transactional
+    public PagoProveedor registrarPagoCompraContado(PagoProveedorDTO dto, LocalDate fechaContableAsiento, Usuario usuario) {
+        return registrarPagoInterno(dto, usuario, fechaContableAsiento, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO);
+    }
+
+    private PagoProveedor registrarPagoInterno(PagoProveedorDTO dto, Usuario usuario,
+                                               LocalDate fechaContableAsiento, PoliticaPeriodoCerrado politicaPeriodo) {
         // T-052: bloqueo proveedor → CxP antes de revisar estado y saldo (no se cuela un pago durante una anulación)
         CuentaPorPagar cuenta = cuentaService.bloquear(dto.getCuentaPorPagarId());
 
@@ -97,7 +109,11 @@ public class PagoProveedorServiceImpl implements PagoProveedorService {
 
         PagoProveedor guardado = pagoRepository.save(pago);
         cuentaService.aplicarPago(cuenta, montoAplicado);
-        asientoService.generarAsientoPagoProveedor(guardado);
+        if (politicaPeriodo == PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO) {
+            asientoService.generarAsientoPagoProveedor(guardado, fechaContableAsiento, PoliticaPeriodoCerrado.CORRER_A_PRIMER_ABIERTO);
+        } else {
+            asientoService.generarAsientoPagoProveedor(guardado);
+        }
 
         log.info("Pago {} de {} {} registrado para CPP {} por {}",
             guardado.getNumero(), dto.getMonto(), monedaPago, cuenta.getNumero(), usuario.getNombre());
