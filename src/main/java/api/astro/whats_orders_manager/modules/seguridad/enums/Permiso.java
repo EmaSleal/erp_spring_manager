@@ -101,6 +101,8 @@ public enum Permiso {
     CONTABILIDAD_CONTABILIZAR("Contabilizar asientos", "Cambiar asientos de borrador a contabilizado"),
     CONTABILIDAD_ANULAR("Anular asientos", "Anular asientos contabilizados (operación crítica)"),
     CONTABILIDAD_REPORTES("Reportes contables", "Ver reportes financieros: Balance, Estado de Resultados, Libro Mayor"),
+    CONTABILIDAD_PERIODO_CERRAR("Cerrar períodos contables", "Prevalidar y cerrar períodos contables mensuales (operación crítica)"),
+    CONTABILIDAD_PERIODO_REABRIR("Reabrir períodos contables", "Reabrir el último período contable cerrado con motivo obligatorio (operación crítica)"),
     
     // ==================== INVENTARIO ====================
 
@@ -228,6 +230,8 @@ public enum Permiso {
                this == SALDO_FAVOR_DEVOLUCION_APROBAR ||
                this == CONTABILIDAD_ELIMINAR ||
                this == CONTABILIDAD_ANULAR ||
+               this == CONTABILIDAD_PERIODO_CERRAR ||
+               this == CONTABILIDAD_PERIODO_REABRIR ||
                this == NOMINA_CONTABILIZAR ||
                this == NOMINA_ANULAR;
     }

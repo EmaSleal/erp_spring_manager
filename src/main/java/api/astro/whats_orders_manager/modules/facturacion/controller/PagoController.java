@@ -252,8 +252,9 @@ public class PagoController {
             return ResponseEntity.ok(
                 ResponseDTO.success("Pago registrado exitosamente", responseDTO));
             
-        } catch (NotaFacturaConflictoException e) {
-            // ADR-037 §3: factura con una nota de crédito en trámite (T-032)
+        } catch (NotaFacturaConflictoException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            // ADR-037 §3 / ADR-079 §3a: nota en trámite o período cerrado -> 409
             log.warn("Pago rechazado: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -293,8 +294,9 @@ public class PagoController {
             return ResponseEntity.ok(
                 ResponseDTO.success("Pago confirmado exitosamente", responseDTO));
                 
-        } catch (NotaFacturaConflictoException e) {
-            // ADR-037 §3: factura con una nota de crédito en trámite (T-032)
+        } catch (NotaFacturaConflictoException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            // ADR-037 §3 / ADR-079 §3a: nota en trámite o período cerrado -> 409
             log.warn("Pago rechazado: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -334,8 +336,9 @@ public class PagoController {
             return ResponseEntity.ok(
                 ResponseDTO.success("Pago conciliado exitosamente", responseDTO));
                 
-        } catch (NotaFacturaConflictoException e) {
-            // ADR-037 §3: factura con una nota de crédito en trámite (T-032)
+        } catch (NotaFacturaConflictoException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            // ADR-037 §3 / ADR-079 §3a: nota en trámite o período cerrado -> 409
             log.warn("Pago rechazado: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -370,8 +373,9 @@ public class PagoController {
         try {
             List<Pago> conciliados = pagoService.conciliarPagosLote(ids);
             return ResponseEntity.ok(ResponseDTO.success(conciliados.size() + " pago(s) conciliados exitosamente"));
-        } catch (NotaFacturaConflictoException e) {
-            // ADR-037 §3: factura con una nota de crédito en trámite (T-032)
+        } catch (NotaFacturaConflictoException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            // ADR-037 §3 / ADR-079 §3a: nota en trámite o período cerrado -> 409
             log.warn("Pago rechazado: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (Exception e) {
@@ -400,6 +404,9 @@ public class PagoController {
             return ResponseEntity.ok(
                 ResponseDTO.success("Pago rechazado", responseDTO));
                 
+        } catch (api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            log.warn("Pago rechazado por período cerrado: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             log.warn("Error al rechazar pago: {}", e.getMessage());
             return ResponseEntity.badRequest()
@@ -436,6 +443,9 @@ public class PagoController {
             return ResponseEntity.ok(
                 ResponseDTO.success("Pago anulado exitosamente", responseDTO));
                 
+        } catch (api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            log.warn("Anulación de pago rechazada por período cerrado: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             log.warn("Error al anular pago: {}", e.getMessage());
             return ResponseEntity.badRequest()

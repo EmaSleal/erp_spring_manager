@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      lang="es">
+<head th:replace="~{shared/layout :: head}">
+    <title>Períodos y cierre</title>
+</head>
+<body>
+    <div th:replace="~{shared/components/navbar :: navbar}"></div>
+    <div th:replace="~{shared/components/sidebar :: sidebar}"></div>
+
+    <main class="main-content module-contabilidad-scope">
+        <div class="container-fluid py-4">
+            <!-- Breadcrumb -->
+            <nav aria-label="breadcrumb" class="mb-3">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a th:href="@{/dashboard}"><i class="fas fa-home"></i> Dashboard</a></li>
+                    <li class="breadcrumb-item"><a th:href="@{/contabilidad}">Contabilidad</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Períodos y cierre</li>
+                </ol>
+            </nav>
+
+            <!-- Header -->
+            <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+                <div>
+                    <h1 class="h3 mb-1">
+                        <i class="fas fa-calendar-check text-module-contabilidad"></i> Períodos contables y cierre mensual
+                    </h1>
+                    <p class="text-muted mb-0">
+                        Control secuencial de meses cerrados, foto de saldos al cierre e historial inmutable (ADR-079)
+                    </p>
+                </div>
+                <form class="d-flex align-items-center gap-2" method="get" th:action="@{/contabilidad/periodos}">
+                    <label for="selAnioPeriodo" class="form-label mb-0 fw-semibold">Año:</label>
+                    <select id="selAnioPeriodo" name="anio" class="form-select form-select-sm" style="width: auto;"
+                            onchange="this.form.submit()">
+                        <option th:each="a : ${aniosDisponibles}"
+                                th:value="${a}"
+                                th:text="${a}"
+                                th:selected="${a == anioSeleccionado}">2026</option>
+                    </select>
+                </form>
+            </div>
+
+            <!-- Tabla anual de 12 meses -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-table text-module-contabilidad me-2"></i>Períodos de <span th:text="${anioSeleccionado}">2026</span>
+                    </h5>
+                    <small class="text-muted">Un mes sin cierre permanece ABIERTO; solo puede reabrirse el último mes cerrado.</small>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" id="tablaPeriodos"
+                               th:attr="data-simbolo=${simboloMoneda ?: '₡'}">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Período</th>
+                                    <th class="text-center">Estado</th>
+                                    <th class="text-end">Asientos</th>
+                                    <th class="text-end">Borradores</th>
+                                    <th class="text-end">Total Debe</th>
+                                    <th class="text-end">Total Haber</th>
+                                    <th>Último evento</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="p : ${periodos}">
+                                    <td><strong th:text="${p.etiqueta}">01-2026</strong></td>
+                                    <td class="text-center">
+                                        <span class="badge"
+                                              th:classappend="${p.estado.name() == 'CERRADO' ? 'bg-secondary' : 'bg-success'}"
+                                              th:text="${p.estado.name()}">ABIERTO</span>
+                                    </td>
+                                    <td class="text-end" th:text="${p.cantidadAsientos}">0</td>
+                                    <td class="text-end">
+                                        <span th:classappend="${p.cantidadBorradores > 0 ? 'badge bg-warning text-dark' : ''}"
+                                              th:text="${p.cantidadBorradores}">0</span>
+                                    </td>
+                                    <td class="text-end fw-semibold"
+                                        th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(p.totalDebe, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end fw-semibold"
+                                        th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(p.totalHaber, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="small text-muted">
+                                        <span th:if="${p.estado.name() == 'CERRADO' and p.fechaCierre != null}">
+                                            Cerrado el <span th:text="${#temporals.format(p.fechaCierre, 'dd/MM/yyyy HH:mm')}"></span>
+                                            <span th:if="${p.cerradoPorNombre != null}" th:text="'por ' + ${p.cerradoPorNombre}"></span>
+                                        </span>
+                                        <span th:if="${p.estado.name() == 'ABIERTO' and p.fechaReapertura != null}">
+                                            Reabierto el <span th:text="${#temporals.format(p.fechaReapertura, 'dd/MM/yyyy HH:mm')}"></span>
+                                        </span>
+                                        <span th:if="${p.fechaCierre == null and p.fechaReapertura == null}">—</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-module-contabilidad btn-cerrar-periodo"
+                                                    th:if="${puedeCerrar and p.puedeCerrar}"
+                                                    th:attr="data-anio=${p.anio},data-mes=${p.mes},data-etiqueta=${p.etiqueta}"
+                                                    onclick="abrirModalCerrar(this.dataset.anio, this.dataset.mes, this.dataset.etiqueta)">
+                                                <i class="fas fa-lock me-1"></i>Cerrar
+                                            </button>
+                                            <button type="button" class="btn btn-outline-warning btn-reabrir-periodo"
+                                                    th:if="${puedeReabrir and p.puedeReabrir}"
+                                                    th:attr="data-anio=${p.anio},data-mes=${p.mes},data-etiqueta=${p.etiqueta}"
+                                                    onclick="abrirModalReabrir(this.dataset.anio, this.dataset.mes, this.dataset.etiqueta)">
+                                                <i class="fas fa-lock-open me-1"></i>Reabrir
+                                            </button>
+                                            <button type="button" class="btn btn-outline-secondary"
+                                                    th:if="${p.estado.name() == 'CERRADO'}"
+                                                    th:attr="data-anio=${p.anio},data-mes=${p.mes},data-etiqueta=${p.etiqueta}"
+                                                    onclick="verFotoPeriodo(this.dataset.anio, this.dataset.mes, this.dataset.etiqueta)"
+                                                    title="Ver foto de totales al cierre">
+                                                <i class="fas fa-camera"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Historial inmutable -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">
+                        <i class="fas fa-history text-module-contabilidad me-2"></i>Historial de cierres y reaperturas
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div th:if="${#lists.isEmpty(historialGeneral)}" class="text-center text-muted py-3">
+                        No hay cierres ni reaperturas registradas todavía.
+                    </div>
+                    <div th:unless="${#lists.isEmpty(historialGeneral)}" class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0" id="tablaHistorialPeriodos">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Fecha y hora</th>
+                                    <th>Período</th>
+                                    <th class="text-center">Acción</th>
+                                    <th>Usuario</th>
+                                    <th>Motivo</th>
+                                    <th class="text-end">Asientos</th>
+                                    <th class="text-end">Total Debe</th>
+                                    <th class="text-end">Total Haber</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="h : ${historialGeneral}">
+                                    <td th:text="${#temporals.format(h.fechaHora, 'dd/MM/yyyy HH:mm')}">28/11/2026 20:00</td>
+                                    <td><strong th:text="${h.etiqueta}">10-2026</strong></td>
+                                    <td class="text-center">
+                                        <span class="badge"
+                                              th:classappend="${h.accion.name() == 'CIERRE' ? 'bg-secondary' : 'bg-warning text-dark'}"
+                                              th:text="${h.accion.name()}">CIERRE</span>
+                                    </td>
+                                    <td th:text="${h.usuarioNombre}">sistema</td>
+                                    <td th:text="${h.motivo}">Carga inicial ADR-079</td>
+                                    <td class="text-end" th:text="${h.cantidadAsientos != null ? h.cantidadAsientos : 0}">0</td>
+                                    <td class="text-end"
+                                        th:text="${h.totalDebe != null ? (simboloMoneda ?: '₡') + #numbers.formatDecimal(h.totalDebe, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+                                    <td class="text-end"
+                                        th:text="${h.totalHaber != null ? (simboloMoneda ?: '₡') + #numbers.formatDecimal(h.totalHaber, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal: Prevalidación y cierre -->
+    <div class="modal fade" id="modalCerrarPeriodo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-lock me-2"></i>Cerrar período <span id="cerrarEtiqueta"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="cerrarContenido">
+                    <div class="text-center py-3">Validando período...</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-module-contabilidad" id="btnConfirmarCierre" disabled
+                            onclick="confirmarCierrePeriodo()">
+                        <i class="fas fa-lock me-1"></i>Confirmar cierre
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Reapertura con motivo obligatorio -->
+    <div class="modal fade" id="modalReabrirPeriodo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-lock-open me-2"></i>Reabrir período <span id="reabrirEtiqueta"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">
+                        Esta acción quedará registrada en el historial inmutable. El motivo es obligatorio (entre 10 y 300 caracteres).
+                    </p>
+                    <label for="txtMotivoReapertura" class="form-label fw-semibold">Motivo de la reapertura</label>
+                    <textarea id="txtMotivoReapertura" class="form-control" rows="3" minlength="10" maxlength="300"
+                              placeholder="Describa el motivo por el cual se reabre el período..."></textarea>
+                    <div class="invalid-feedback d-block" id="errorMotivoReapertura" style="display: none !important;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-warning" onclick="confirmarReaperturaPeriodo()">
+                        <i class="fas fa-lock-open me-1"></i>Confirmar reapertura
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Foto de saldos al cierre -->
+    <div class="modal fade" id="modalFotoPeriodo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-camera me-2"></i>Foto de totales — <span id="fotoEtiqueta"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="fotoContenido"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <th:block th:replace="~{shared/layout :: scripts}"></th:block>
+    <script th:src="@{/modules/contabilidad/js/periodos.js}"></script>
+</body>
+</html>

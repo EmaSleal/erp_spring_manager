@@ -5,6 +5,7 @@ import api.astro.whats_orders_manager.modules.contabilidad.dto.mapper.AsientoCon
 import api.astro.whats_orders_manager.modules.contabilidad.enums.EstadoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.TipoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.model.AsientoContable;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException;
 import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoContableService;
 import api.astro.whats_orders_manager.shared.service.MonedaService;
 import lombok.RequiredArgsConstructor;
@@ -300,11 +301,20 @@ public class AsientoContableController {
             Authentication authentication,
             @PathVariable Long id,
             @RequestParam(required = false) String motivo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @RequestBody(required = false) Map<String, String> cuerpo) {
         log.info("API: Revirtiendo asiento ID: {}", id);
         
         String motivoReversion = motivo != null ? motivo : (cuerpo != null ? cuerpo.get("motivo") : null);
-        AsientoContable reversion = asientoService.revertirManual(id, motivoReversion);
+        LocalDate fechaReversion = fecha;
+        if (fechaReversion == null && cuerpo != null && cuerpo.get("fecha") != null && !cuerpo.get("fecha").isBlank()) {
+            try {
+                fechaReversion = LocalDate.parse(cuerpo.get("fecha").trim());
+            } catch (Exception ex) {
+                throw new IllegalArgumentException("Formato de fecha inválido (esperado AAAA-MM-DD)");
+            }
+        }
+        AsientoContable reversion = asientoService.revertirManual(id, motivoReversion, fechaReversion);
         return ResponseEntity.ok(asientoMapper.toDTO(reversion));
     }
     
@@ -334,6 +344,14 @@ public class AsientoContableController {
             .body(Map.of("error", e.getMessage()));
     }
     
+    @ExceptionHandler(PeriodoContableCerradoException.class)
+    @ResponseBody
+    public ResponseEntity<Map<String, String>> handlePeriodoCerrado(PeriodoContableCerradoException e) {
+        log.warn("Operación rechazada por período cerrado: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(Map.of("error", e.getMessage(), "message", e.getMessage()));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     @ResponseBody
     public ResponseEntity<Map<String, String>> handleIllegalState(IllegalStateException e) {

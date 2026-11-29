@@ -72,6 +72,15 @@ public class AsientoContable {
     @NotNull(message = "La fecha del asiento es obligatoria")
     @Column(nullable = false)
     private LocalDate fecha;
+
+    /** Fecha original del documento cuando el asiento fue corrido por período cerrado (ADR-079 §3b). */
+    @Column(name = "fecha_original")
+    private LocalDate fechaOriginal;
+
+    /** Motivo del corrimiento al primer período abierto cuando la fecha original cayó en mes cerrado. */
+    @Size(max = 300, message = "El motivo del corrimiento no puede exceder 300 caracteres")
+    @Column(name = "motivo_corrimiento", length = 300)
+    private String motivoCorrimiento;
     
     /**
      * Descripción o concepto del asiento.

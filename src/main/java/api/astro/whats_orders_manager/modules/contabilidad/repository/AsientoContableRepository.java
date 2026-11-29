@@ -150,6 +150,14 @@ public interface AsientoContableRepository extends JpaRepository<AsientoContable
     @Query("SELECT COUNT(a) FROM AsientoContable a WHERE a.fecha BETWEEN :fechaInicio AND :fechaFin")
     Long countByFechaBetween(@Param("fechaInicio") LocalDate fechaInicio, 
                              @Param("fechaFin") LocalDate fechaFin);
+
+    @Query("SELECT COUNT(a) FROM AsientoContable a WHERE a.estado = :estado AND a.fecha BETWEEN :fechaInicio AND :fechaFin")
+    long countByEstadoAndFechaBetween(@Param("estado") EstadoAsiento estado,
+                                      @Param("fechaInicio") LocalDate fechaInicio,
+                                      @Param("fechaFin") LocalDate fechaFin);
+
+    @Query("SELECT MIN(a.fecha) FROM AsientoContable a")
+    Optional<LocalDate> findMinFechaAsiento();
     
     /**
      * Busca asientos del mes actual.

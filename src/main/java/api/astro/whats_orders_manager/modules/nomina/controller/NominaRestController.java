@@ -191,6 +191,9 @@ public class NominaRestController {
         try {
             NominaDTO dto = nominaService.contabilizar(id);
             return ResponseEntity.ok(ResponseDTO.success("Nómina contabilizada exitosamente", dto));
+        } catch (api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            log.warn("Contabilización de nómina {} rechazada por período cerrado: {}", id, e.getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
         } catch (Exception e) {
             log.warn("Error al contabilizar nómina {}: {}", id, e.getMessage());
             return ResponseEntity.badRequest().body(ResponseDTO.error(e.getMessage()));

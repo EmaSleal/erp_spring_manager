@@ -277,8 +277,9 @@ public class FacturaController {
             log.info("Factura guardada exitosamente con ID: {}", nuevaFactura.getIdFactura());
             return ResponseEntity.ok(nuevaFactura);
             
-        } catch (FacturaBloqueadaException e) {
-            throw e; // 409 (FacturaBloqueadaAdvice)
+        } catch (FacturaBloqueadaException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            throw e; // 409 (Advice)
         } catch (api.astro.whats_orders_manager.modules.facturacion.exception.FacturaRegimenConflictoException
                  | api.astro.whats_orders_manager.modules.regimen.service.RegimenNoDefinidoException e) {
             throw e; // 409 (FacturaRegimenAdvice)
@@ -303,8 +304,9 @@ public class FacturaController {
             facturaService.eliminarConValidacion(id);
             redirectAttributes.addFlashAttribute("success", "Factura eliminada exitosamente");
             log.info("Factura eliminada exitosamente ID: {}", id);
-        } catch (FacturaBloqueadaException e) {
-            throw e; // 409 (FacturaBloqueadaAdvice)
+        } catch (FacturaBloqueadaException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            throw e; // 409 (Advice)
         } catch (NoSuchElementException | IllegalStateException e) {
             log.warn("No se pudo eliminar factura {}: {}", id, e.getMessage());
             redirectAttributes.addFlashAttribute("error", e.getMessage());
@@ -331,8 +333,9 @@ public class FacturaController {
         try {
             facturaService.anular(id, motivo);
             redirectAttributes.addFlashAttribute("success", "Factura anulada exitosamente");
-        } catch (FacturaBloqueadaException e) {
-            throw e; // 409 (FacturaBloqueadaAdvice)
+        } catch (FacturaBloqueadaException
+                 | api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException e) {
+            throw e; // 409 (Advice)
         } catch (NoSuchElementException | IllegalStateException | IllegalArgumentException e) {
             log.warn("No se pudo anular factura {}: {}", id, e.getMessage());
             redirectAttributes.addFlashAttribute("error", e.getMessage());

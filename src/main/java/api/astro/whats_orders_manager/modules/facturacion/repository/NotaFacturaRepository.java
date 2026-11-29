@@ -57,4 +57,8 @@ public interface NotaFacturaRepository extends JpaRepository<NotaFactura, Long>,
     long contarPorEstado(@org.springframework.data.repository.query.Param("estado") EstadoNotaFactura estado,
                          @org.springframework.data.repository.query.Param("ambiente")
                          api.astro.whats_orders_manager.modules.facturacion.electronica.enums.AmbienteHacienda ambiente);
+
+    long countByEstadoAndFechaContableBetween(EstadoNotaFactura estado,
+                                              java.time.LocalDate fechaInicio,
+                                              java.time.LocalDate fechaFin);
 }

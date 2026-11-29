@@ -202,7 +202,8 @@ public class SaldoFavorRestController {
             .map(Usuario::getIdUsuario).orElse(null);
     }
 
-    @ExceptionHandler({SaldoFavorConflictoException.class, NotaFacturaConflictoException.class})
+    @ExceptionHandler({SaldoFavorConflictoException.class, NotaFacturaConflictoException.class,
+        api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException.class})
     public ResponseEntity<ResponseDTO> conflicto(RuntimeException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ResponseDTO.error(e.getMessage()));
     }
