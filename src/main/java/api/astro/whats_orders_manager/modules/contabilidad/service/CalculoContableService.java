@@ -1,5 +1,6 @@
 package api.astro.whats_orders_manager.modules.contabilidad.service;
 
+import api.astro.whats_orders_manager.modules.contabilidad.enums.NaturalezaCuenta;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.TipoCuenta;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
 import api.astro.whats_orders_manager.modules.contabilidad.model.DetalleAsiento;
@@ -42,10 +43,37 @@ public class CalculoContableService {
         private final BigDecimal saldo;
         
         public SaldoCuenta(CuentaContable cuenta, BigDecimal debe, BigDecimal haber) {
+            this(cuenta, debe, haber, normalizarMonto(debe).subtract(normalizarMonto(haber)));
+        }
+        
+        private SaldoCuenta(CuentaContable cuenta, BigDecimal debe, BigDecimal haber, BigDecimal saldo) {
             this.cuenta = cuenta;
-            this.debe = debe != null ? debe : BigDecimal.ZERO;
-            this.haber = haber != null ? haber : BigDecimal.ZERO;
-            this.saldo = this.debe.subtract(this.haber);
+            this.debe = normalizarMonto(debe);
+            this.haber = normalizarMonto(haber);
+            this.saldo = saldo;
+        }
+        
+        /**
+         * Crea un saldo cuyo signo sigue la naturaleza de la sección del reporte financiero
+         * ({@link NaturalezaCuenta#fromTipoCuenta(TipoCuenta)}):
+         * {@code debe - haber} para cuentas de naturaleza deudora ({@code ACTIVO}, {@code EGRESO}) y
+         * {@code haber - debe} para cuentas de naturaleza acreedora ({@code PASIVO}, {@code CAPITAL}, {@code INGRESO}).
+         * Conserva el signo negativo en cuentas contrarias (p. ej. devoluciones sobre ventas 4.1.02,
+         * reversos netos o pérdidas acumuladas) para que resten del total de su sección.
+         */
+        public static SaldoCuenta porNaturalezaDeSeccion(CuentaContable cuenta, BigDecimal debe, BigDecimal haber) {
+            Objects.requireNonNull(cuenta, "La cuenta contable es obligatoria");
+            BigDecimal totalDebe = normalizarMonto(debe);
+            BigDecimal totalHaber = normalizarMonto(haber);
+            NaturalezaCuenta naturalezaSeccion = NaturalezaCuenta.fromTipoCuenta(cuenta.getTipo());
+            BigDecimal saldoPorNaturaleza = naturalezaSeccion == NaturalezaCuenta.ACREEDORA
+                ? totalHaber.subtract(totalDebe)
+                : totalDebe.subtract(totalHaber);
+            return new SaldoCuenta(cuenta, totalDebe, totalHaber, saldoPorNaturaleza);
+        }
+        
+        private static BigDecimal normalizarMonto(BigDecimal monto) {
+            return monto != null ? monto : BigDecimal.ZERO;
         }
         
         public CuentaContable getCuenta() { return cuenta; }
@@ -54,11 +82,13 @@ public class CalculoContableService {
         public BigDecimal getSaldo() { return saldo; }
         
         public BigDecimal getSaldoDeudor() {
-            return saldo.compareTo(BigDecimal.ZERO) > 0 ? saldo : BigDecimal.ZERO;
+            BigDecimal diff = debe.subtract(haber);
+            return diff.compareTo(BigDecimal.ZERO) > 0 ? diff : BigDecimal.ZERO;
         }
         
         public BigDecimal getSaldoAcreedor() {
-            return saldo.compareTo(BigDecimal.ZERO) < 0 ? saldo.abs() : BigDecimal.ZERO;
+            BigDecimal diff = haber.subtract(debe);
+            return diff.compareTo(BigDecimal.ZERO) > 0 ? diff : BigDecimal.ZERO;
         }
     }
     
@@ -218,13 +248,13 @@ public class CalculoContableService {
         // Pasivos
         List<SaldoCuenta> pasivos = calcularSaldosPorTipo(TipoCuenta.PASIVO, fecha);
         BigDecimal totalPasivos = pasivos.stream()
-            .map(s -> s.getSaldo().abs())
+            .map(SaldoCuenta::getSaldo)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         
         // Capital
         List<SaldoCuenta> capital = calcularSaldosPorTipo(TipoCuenta.CAPITAL, fecha);
         BigDecimal totalCapital = capital.stream()
-            .map(s -> s.getSaldo().abs())
+            .map(SaldoCuenta::getSaldo)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         
         // Utilidad del ejercicio
@@ -260,7 +290,7 @@ public class CalculoContableService {
         // Ingresos
         List<SaldoCuenta> ingresos = calcularSaldosPorTipoPeriodo(TipoCuenta.INGRESO, fechaInicio, fechaFin);
         BigDecimal totalIngresos = ingresos.stream()
-            .map(s -> s.getSaldo().abs())
+            .map(SaldoCuenta::getSaldo)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         
         // Egresos
@@ -292,14 +322,14 @@ public class CalculoContableService {
     public BigDecimal calcularUtilidadDelEjercicio(LocalDate fechaInicio, LocalDate fechaFin) {
         log.debug("Calculando utilidad entre {} y {}", fechaInicio, fechaFin);
         
-        // Total ingresos
+        // Total ingresos (naturaleza acreedora: haber - debe = -(debe - haber))
         List<CuentaContable> cuentasIngreso = cuentaRepository.findByTipo(TipoCuenta.INGRESO);
         BigDecimal totalIngresos = cuentasIngreso.stream()
             .map(c -> {
                 BigDecimal saldo = detalleRepository.calcularSaldoCuentaPeriodo(
                     c.getIdCuenta(), fechaInicio, fechaFin
                 );
-                return saldo != null ? saldo.abs() : BigDecimal.ZERO;
+                return saldo != null ? saldo.negate() : BigDecimal.ZERO;
             })
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         
@@ -338,7 +368,7 @@ public class CalculoContableService {
                     LocalDate.of(1900, 1, 1), 
                     fecha
                 );
-                return new SaldoCuenta(cuenta, debe, haber);
+                return SaldoCuenta.porNaturalezaDeSeccion(cuenta, debe, haber);
             })
             .filter(s -> s.getSaldo().compareTo(BigDecimal.ZERO) != 0)
             .collect(Collectors.toList());
@@ -362,7 +392,7 @@ public class CalculoContableService {
                 BigDecimal haber = detalleRepository.calcularTotalCreditosCuenta(
                     cuenta.getIdCuenta(), fechaInicio, fechaFin
                 );
-                return new SaldoCuenta(cuenta, debe, haber);
+                return SaldoCuenta.porNaturalezaDeSeccion(cuenta, debe, haber);
             })
             .filter(s -> s.getSaldo().compareTo(BigDecimal.ZERO) != 0)
             .collect(Collectors.toList());
