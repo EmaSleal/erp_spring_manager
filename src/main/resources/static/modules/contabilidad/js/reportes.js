@@ -237,3 +237,27 @@ function formatearNumero(numero) {
     if (numero === null || numero === undefined) return '0.00';
     return parseFloat(numero).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+
+// ============================================
+// PAQUETE CONTABLE (T-068): los enlaces siguen el período elegido en los campos de fecha
+// ============================================
+
+function actualizarEnlacesPaquete() {
+    const inicio = document.getElementById('dtFechaInicio');
+    const fin = document.getElementById('dtFechaFin');
+    const paquete = document.getElementById('lnkExportarPaquete');
+    if (!inicio || !fin || !paquete) return;
+    const rango = 'fechaInicio=' + encodeURIComponent(inicio.value) + '&fechaFin=' + encodeURIComponent(fin.value);
+    paquete.href = paquete.dataset.base + '?' + rango;
+    document.querySelectorAll('.lnk-paquete-csv').forEach(function(enlace) {
+        enlace.href = paquete.dataset.base + '/csv?reporte=' + encodeURIComponent(enlace.dataset.reporte) + '&' + rango;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    ['dtFechaInicio', 'dtFechaFin'].forEach(function(id) {
+        const campo = document.getElementById(id);
+        if (campo) campo.addEventListener('change', actualizarEnlacesPaquete);
+    });
+});

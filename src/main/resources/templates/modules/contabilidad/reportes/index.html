@@ -116,6 +116,35 @@
                     </div>
                 </div>
 
+                <!-- Paquete contable (T-068, ADR-082 §2) -->
+                <div class="col-md-6 col-lg-4">
+                    <div class="card border-0 shadow-sm h-100 hover-shadow">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center mb-3">
+                                <div class="bg-secondary p-3 rounded-circle me-3">
+                                    <i class="fas fa-file-excel fa-2x text-white"></i>
+                                </div>
+                                <h5 class="card-title mb-0">Paquete contable</h5>
+                            </div>
+                            <p class="card-text text-muted">
+                                Excel del período elegido con conciliación, diario, mayor, comprobación, resultados, balance e IVA por tarifa.
+                            </p>
+                            <a id="lnkExportarPaquete" data-base="/contabilidad/reportes/paquete"
+                               th:href="@{/contabilidad/reportes/paquete(fechaInicio=${fechaInicio},fechaFin=${fechaFin})}"
+                               class="btn btn-outline-secondary w-100 mb-2">
+                                <i class="fas fa-download"></i> Exportar paquete
+                            </a>
+                            <div class="small text-muted">
+                                CSV:
+                                <th:block th:each="rep : ${T(java.util.List).of('diario','mayor','comprobacion','resultados','balance','iva')}">
+                                    <a class="lnk-paquete-csv me-1" th:data-reporte="${rep}" th:text="${rep}"
+                                       th:href="@{/contabilidad/reportes/paquete/csv(reporte=${rep},fechaInicio=${fechaInicio},fechaFin=${fechaFin})}"></a>
+                                </th:block>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Análisis de Cuentas -->
                 <div class="col-md-6 col-lg-4">
                     <div class="card border-0 shadow-sm h-100 hover-shadow">

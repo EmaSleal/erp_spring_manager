@@ -114,6 +114,12 @@
                                                     title="Ver foto de totales al cierre">
                                                 <i class="fas fa-camera"></i>
                                             </button>
+                                            <a class="btn btn-outline-secondary btn-exportar-paquete"
+                                               th:if="${puedeVerReportes}"
+                                               th:href="@{/contabilidad/reportes/paquete(fechaInicio=${T(java.time.LocalDate).of(p.anio, p.mes, 1)},fechaFin=${T(java.time.LocalDate).of(p.anio, p.mes, 1).plusMonths(1).minusDays(1)})}"
+                                               title="Exportar paquete contable del mes">
+                                                <i class="fas fa-file-excel me-1"></i>Exportar paquete
+                                            </a>
                                         </div>
                                     </td>
                                 </tr>

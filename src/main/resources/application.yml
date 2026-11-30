@@ -111,6 +111,8 @@ bootstrap:
 # Sin valores por defecto (T-022): si falta APP_BASE_URL o CORS_ALLOWED_ORIGINS la aplicación no arranca
 # (RequiredConfigurationEnvironmentPostProcessor). CORS_ALLOWED_ORIGINS: orígenes separados por coma.
 app:
+  # T-068: versión del pie del paquete contable (el POM la sustituye al construir; sin construir queda el valor por defecto)
+  version: '@project.version@'
   base-url: ${APP_BASE_URL}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
