@@ -84,7 +84,7 @@ public class ConfiguracionFacturacion implements Serializable {
      */
     @Size(max = 5, message = "El símbolo no puede exceder 5 caracteres")
     @Column(name = "simbolo_moneda", length = 5)
-    private String simboloMoneda = "S/";
+    private String simboloMoneda = "₡";
 
     /**
      * Términos y condiciones que aparecerán en la factura

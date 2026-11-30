@@ -235,14 +235,13 @@ class CuentasPagarNuevaCxpViewTest {
     // ── T-052: rótulos, símbolo de moneda y anulación ────────────────────────
 
     @Test
-    @DisplayName("T-052 los totales usan el símbolo de MonedaService y no un símbolo fijo")
-    void totales_usanElSimboloDeMonedaService() throws Exception {
+    @DisplayName("T-067 los totales usan el símbolo funcional ₡ aunque facturación use otro símbolo")
+    void totales_usanElSimboloFuncional() throws Exception {
         when(monedaService.obtenerSimboloMoneda()).thenReturn("Q");
         mockMvc.perform(get("/contabilidad/cuentas-pagar").with(user("lector")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Q 0.00")))
-                .andExpect(content().string(not(containsString("\u20A1"))))
-                .andExpect(content().string(not(containsString("&#x20A1;"))));
+                .andExpect(content().string(containsString("\u20A1 0.00")))
+                .andExpect(content().string(not(containsString("Q 0.00"))));
     }
 
     @Test

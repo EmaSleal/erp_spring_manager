@@ -64,7 +64,7 @@ public class PeriodoContableViewController {
             permisoService.tienePermisoPorCodigo(usuario, "CONTABILIDAD_PERIODO_CERRAR"));
         model.addAttribute("puedeReabrir",
             permisoService.tienePermisoPorCodigo(usuario, "CONTABILIDAD_PERIODO_REABRIR"));
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
 
         return "modules/contabilidad/periodos";
     }

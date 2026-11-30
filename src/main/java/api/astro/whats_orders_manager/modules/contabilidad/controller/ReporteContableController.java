@@ -78,6 +78,7 @@ public class ReporteContableController {
         model.addAttribute("fechaInicio", fechaInicio);
         model.addAttribute("fechaFin", fechaFin);
         model.addAttribute("movimientos", movimientos);
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/reportes/libro-mayor";
     }
@@ -105,6 +106,7 @@ public class ReporteContableController {
         model.addAttribute("fechaInicio", fechaInicio);
         model.addAttribute("fechaFin", fechaFin);
         model.addAttribute("saldos", saldos);
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/reportes/balance-comprobacion";
     }
@@ -128,7 +130,7 @@ public class ReporteContableController {
         
         model.addAttribute("fecha", fecha);
         model.addAttribute("balance", balance);
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/reportes/balance-general";
     }
@@ -156,7 +158,7 @@ public class ReporteContableController {
         model.addAttribute("fechaInicio", fechaInicio);
         model.addAttribute("fechaFin", fechaFin);
         model.addAttribute("estado", estado);
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/reportes/estado-resultados";
     }

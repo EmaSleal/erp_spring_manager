@@ -83,9 +83,9 @@
                                     <td th:text="${#temporals.format(mov.fecha, 'dd/MM/yyyy')}">01/01/2024</td>
                                     <td><code th:text="${mov.asientoNumero}">ASI-001</code></td>
                                     <td th:text="${mov.descripcion}">Concepto</td>
-                                    <td class="text-end" th:text="'$' + ${#numbers.formatDecimal(mov.debe, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                                    <td class="text-end" th:text="'$' + ${#numbers.formatDecimal(mov.haber, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                                    <td class="text-end fw-bold" th:text="'$' + ${#numbers.formatDecimal(mov.saldo, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                                    <td class="text-end" th:text="${simboloMoneda} + ${#numbers.formatDecimal(mov.debe, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end" th:text="${simboloMoneda} + ${#numbers.formatDecimal(mov.haber, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end fw-bold" th:text="${simboloMoneda} + ${#numbers.formatDecimal(mov.saldo, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
                                 </tr>
                             </tbody>
                         </table>
