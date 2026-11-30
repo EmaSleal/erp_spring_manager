@@ -1,0 +1,15 @@
+{
+  "status": 400,
+  "cuerpo": {
+    "errores": [
+      "version: debe ser 1",
+      "comprobante.clave: 50 dígitos o null",
+      "comprobante.fecha: fecha ISO YYYY-MM-DD o null",
+      "comprobante.moneda: solo CRC en la versión 1",
+      "proveedor.identificacion: de 9 a 12 dígitos sin ceros a la izquierda, o null",
+      "totales.subtotal: monto obligatorio como cadena decimal con punto y 2 decimales",
+      "totales.descuento: monto obligatorio como cadena decimal con punto y 2 decimales",
+      "lineas[0].tarifa_codigo: código 01 a 11 o null"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "origen_id": "CONTRATO-INVALIDO-1",
+  "recibido_en": "2026-11-20T14:32:10-06:00",
+  "comprobante": {
+    "clave": "123",
+    "consecutivo": null,
+    "fecha": "20/11/2026",
+    "moneda": "USD"
+  },
+  "proveedor": {
+    "identificacion": "03101234567",
+    "nombre": "Distribuidora Ejemplo S.A."
+  },
+  "totales": {
+    "subtotal": 69103.15,
+    "descuento": "0",
+    "iva": "6691.03",
+    "total": "75794.18"
+  },
+  "lineas": [
+    {
+      "descripcion": "Azúcar 2 kg",
+      "tarifa_codigo": "13",
+      "base": "50000.00",
+      "iva": "6500.00",
+      "total": "56500.00"
+    }
+  ]
+}

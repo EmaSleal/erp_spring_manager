@@ -10,6 +10,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 /**
@@ -42,11 +43,12 @@ public class GlobalControllerAdvice {
      * en todas las vistas del sistema.
      * 
      * @param model El modelo de Spring MVC
-     * @param session La sesión HTTP actual
+     * @param request La petición; la sesión se pide solo para un usuario web autenticado (T-071: una petición sin sesión, como
+     *                la del token de integración, no crea una)
      * @param authentication El objeto Authentication de Spring Security
      */
     @ModelAttribute
-    public void addGlobalAttributes(Model model, HttpSession session, Authentication authentication) {
+    public void addGlobalAttributes(Model model, HttpServletRequest request, Authentication authentication) {
         try {
             // Si el usuario está autenticado
             if (authentication != null && authentication.isAuthenticated() 
@@ -81,6 +83,7 @@ public class GlobalControllerAdvice {
                     model.addAttribute("usuarioActual", usuario);
                     
                     // También agregar a la sesión para acceso rápido
+                    HttpSession session = request.getSession();
                     session.setAttribute("userName", userName);
                     session.setAttribute("userRole", userRole);
                     session.setAttribute("userInitials", userInitials);

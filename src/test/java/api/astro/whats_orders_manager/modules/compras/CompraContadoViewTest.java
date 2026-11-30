@@ -66,7 +66,7 @@ class CompraContadoViewTest {
 
         @Bean
         CompraContadoViewController compraContadoViewController() {
-            return new CompraContadoViewController(Clock.fixed(Instant.parse("2026-11-23T02:00:00Z"), ZoneId.of("America/Costa_Rica")));
+            return new CompraContadoViewController(Clock.fixed(Instant.parse("2026-11-23T02:00:00Z"), ZoneId.of("America/Costa_Rica")), permisoService());
         }
 
         @Bean
@@ -109,6 +109,8 @@ class CompraContadoViewTest {
         when(permisoService.tienePermisoPorCodigo(eq("cajero"), eq("CUENTA_PAGAR_REGISTRAR_PAGO"))).thenReturn(true);
         when(permisoService.tienePermisoPorCodigo(eq("soloCxp"), eq("CUENTA_PAGAR_CREAR"))).thenReturn(true);
         when(permisoService.tienePermisoPorCodigo(eq("soloPago"), eq("CUENTA_PAGAR_REGISTRAR_PAGO"))).thenReturn(true);
+        when(permisoService.tienePermisoPorCodigo(eq("cajero"), eq("CUENTA_PAGAR_BORRADORES_GESTIONAR"))).thenReturn(true);
+        when(permisoService.tienePermisoPorCodigo(eq("soloBorradores"), eq("CUENTA_PAGAR_BORRADORES_GESTIONAR"))).thenReturn(true);
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -130,5 +132,40 @@ class CompraContadoViewTest {
     void conUnSoloPermiso() throws Exception {
         mockMvc.perform(get("/compras/contado").with(user("soloCxp"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/compras/contado").with(user("soloPago"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-071: el formulario normal no tiene panel de borrador y sí el adjunto")
+    void formularioSinBorrador() throws Exception {
+        mockMvc.perform(get("/compras/contado").with(user("cajero")))
+                .andExpect(content().string(not(containsString("id=\"ccBorrador\""))))
+                .andExpect(content().string(containsString("id=\"ccAdjunto\"")))
+                .andExpect(content().string(containsString("/compras/borradores\"")));
+    }
+
+    @Test
+    @DisplayName("T-071: confirmar un borrador usa el mismo formulario precargado (sin adjunto) y exige los tres permisos")
+    void confirmarBorrador() throws Exception {
+        mockMvc.perform(get("/compras/borradores/7/confirmar").with(user("cajero")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-borrador-id=\"7\"")))
+                .andExpect(content().string(containsString("id=\"ccBorrador\"")))
+                .andExpect(content().string(not(containsString("id=\"ccAdjunto\""))))
+                .andExpect(content().string(containsString("Confirmar borrador como compra de contado")));
+        mockMvc.perform(get("/compras/borradores/7/confirmar").with(user("soloBorradores"))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/compras/borradores/7/confirmar").with(user("soloCxp"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("T-071: la lista de borradores exige su permiso; sin crear CxP y pagar no se ofrece confirmar")
+    void listaBorradores() throws Exception {
+        mockMvc.perform(get("/compras/borradores").with(user("soloBorradores")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-mes=\"2026-11\"")))
+                .andExpect(content().string(containsString("data-puede-confirmar=\"false\"")))
+                .andExpect(content().string(containsString("/modules/proveedores/js/borradores-compra.js")));
+        mockMvc.perform(get("/compras/borradores").with(user("cajero")))
+                .andExpect(content().string(containsString("data-puede-confirmar=\"true\"")));
+        mockMvc.perform(get("/compras/borradores").with(user("soloCxp"))).andExpect(status().isForbidden());
     }
 }

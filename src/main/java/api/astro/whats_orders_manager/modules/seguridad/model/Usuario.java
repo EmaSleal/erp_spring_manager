@@ -77,6 +77,13 @@ public class Usuario {
     @Column(name = "fecha_expiracion_password")
     private LocalDateTime fechaExpiracionPassword; // Fecha de expiración de la contraseña
 
+    /**
+     * Usuario técnico de una integración (T-071, ADR-077 §3): no puede iniciar sesión web; solo se autentica con un token de
+     * integración en su ruta. Null en las filas anteriores a V69 equivale a false.
+     */
+    @Column(name = "tecnico")
+    private Boolean tecnico = false;
+
     @Column(name = "ultimo_acceso")
     private LocalDateTime ultimoAcceso; // Fecha y hora del último acceso
 
@@ -166,7 +173,12 @@ public class Usuario {
      * Verifica si el usuario puede iniciar sesión
      */
     public boolean puedeIniciarSesion() {
-        return this.activo != null && this.activo && !estaBloqueado();
+        return this.activo != null && this.activo && !estaBloqueado() && !esTecnico();
+    }
+
+    /** Usuario técnico de una integración (T-071): nunca inicia sesión web. */
+    public boolean esTecnico() {
+        return Boolean.TRUE.equals(this.tecnico);
     }
 
     /**

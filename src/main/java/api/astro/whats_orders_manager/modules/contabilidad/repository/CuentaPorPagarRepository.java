@@ -57,6 +57,12 @@ public interface CuentaPorPagarRepository extends JpaRepository<CuentaPorPagar, 
     /** ¿El proveedor ya tiene una CxP no anulada con ese comprobante normalizado? (T-052) */
     boolean existsByProveedorAndComprobanteNormalizado(Proveedor proveedor, String comprobanteNormalizado);
 
+    /** CxP no anulada del proveedor con ese comprobante normalizado (T-071: 409 del endpoint de gastos_entradas). */
+    Optional<CuentaPorPagar> findFirstByProveedorAndComprobanteNormalizado(Proveedor proveedor, String comprobanteNormalizado);
+
+    /** CxP con esa clave de comprobante en un estado distinto del indicado (ANULADA) (T-071: 409 por clave repetida). */
+    Optional<CuentaPorPagar> findFirstByClaveComprobanteAndEstadoNot(String claveComprobante, EstadoCuentaPorPagar estado);
+
     /** Las CxP del proveedor que cuentan para su saldo: todas menos las del estado indicado (ANULADA). */
     List<CuentaPorPagar> findByProveedorAndEstadoNot(Proveedor proveedor, EstadoCuentaPorPagar estado);
 

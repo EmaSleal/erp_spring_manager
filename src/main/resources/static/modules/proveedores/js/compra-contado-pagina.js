@@ -12,6 +12,9 @@
     if (!form || !CC || !CL) return;
 
     var hoy = form.getAttribute('data-hoy') || '';
+    // T-071: con data-borrador-id el formulario completa y confirma un borrador del bot (sin adjunto: la foto ya está guardada)
+    var borradorId = form.getAttribute('data-borrador-id') || '';
+    var borrador = null;
     var maxAdjunto = parseInt(form.getAttribute('data-adjunto-max'), 10) || undefined;
     var cuentas = [];
     var regla = null;
@@ -24,6 +27,7 @@
     function texto(id, valor) { porId(id).textContent = valor; }
     function actualizar(cambios) { estado = Object.assign({}, estado, cambios); }
     function archivoElegido() {
+        if (!porId('ccAdjunto')) return null;
         var f = porId('ccAdjunto').files;
         return f && f.length ? f[0] : null;
     }
@@ -183,7 +187,7 @@
         porId('ccClave').value = '';
         porId('ccFecha').value = hoy;
         porId('ccReferencia').value = '';
-        porId('ccAdjunto').value = '';
+        if (porId('ccAdjunto')) porId('ccAdjunto').value = '';
         porId('ccBuscarProveedor').value = '';
         CC.renderProveedorElegido(document, porId('ccProveedorElegido'), null);
         pintarMetodos();
@@ -199,15 +203,65 @@
         boton.disabled = true;
         porId('ccConfirmacion').replaceChildren();
         CC.registrar(fetch.bind(window), estado, {
-            regla: regla, hoy: hoy, adjunto: adjunto, archivo: adjunto, maxAdjunto: maxAdjunto, FormData: FormData, Blob: Blob
+            regla: regla, hoy: hoy, adjunto: adjunto, archivo: adjunto, maxAdjunto: maxAdjunto, FormData: FormData, Blob: Blob,
+            url: borradorId ? CC.urlConfirmarBorrador(borradorId) : undefined
         }).then(function (r) {
             boton.disabled = false;
             CL.renderMensajes(document, porId('ccMensajes'), r);
             if (r.ok) {
                 CC.renderConfirmacion(document, porId('ccConfirmacion'), r.resultado || {});
-                reiniciar();
+                if (borradorId) {
+                    boton.disabled = true;
+                    cargarBorrador();
+                } else {
+                    reiniciar();
+                }
             }
         });
+    }
+
+    // ── Borrador del bot (T-071) ─────────────────────────────────────────────
+    function contenedoresBorrador() {
+        return { numero: porId('ccBorradorNumero'), resumen: porId('ccBorradorResumen'), motivos: porId('ccBorradorMotivos'), foto: porId('ccBorradorFoto') };
+    }
+
+    function precargarBorrador() {
+        if (!borrador) return;
+        estado = CC.estadoDesdeBorrador(borrador, hoy, cuentas, regla);
+        porId('ccNumero').value = estado.numero;
+        porId('ccClave').value = estado.clave;
+        porId('ccFecha').value = estado.fecha;
+        CC.renderProveedorElegido(document, porId('ccProveedorElegido'), estado.proveedor);
+        if (!estado.proveedor && borrador.identificacion) porId('ccBuscarProveedor').value = borrador.identificacion;
+        pintarMetodos();
+        pintarOrigen([]);
+        actualizarPolitica();
+    }
+
+    function cargarBorrador() {
+        fetch('/api/compras/borradores/' + encodeURIComponent(borradorId))
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, json: j }; }); })
+            .then(function (r) {
+                if (!r.ok || !r.json || !r.json.data) {
+                    CL.renderMensajes(document, porId('ccMensajes'), { errores: [(r.json && r.json.message) || 'No se pudo cargar el borrador'] });
+                    porId('ccBtnRegistrar').disabled = true;
+                    return;
+                }
+                var primeraCarga = borrador === null;
+                borrador = r.json.data;
+                CC.renderBorrador(document, contenedoresBorrador(), borrador);
+                if (borrador.estado !== 'PENDIENTE') {
+                    porId('ccBtnRegistrar').disabled = true;
+                    CL.renderMensajes(document, porId('ccMensajes'), {
+                        errores: ['El borrador está ' + borrador.estado + ' y ya no se modifica'
+                            + (borrador.numeroCuentaPorPagar ? ' (' + borrador.numeroCuentaPorPagar + ')' : '')]
+                    });
+                }
+                if (primeraCarga) precargarBorrador();
+            })
+            .catch(function () {
+                CL.renderMensajes(document, porId('ccMensajes'), { errores: ['No se pudo cargar el borrador'] });
+            });
     }
 
     // ── Arranque ─────────────────────────────────────────────────────────────
@@ -246,6 +300,7 @@
             cuentas = (j && j.data && j.data.cuentas) || [];
             estado = Object.assign({}, estado, { lineas: [CC.nuevaLinea(regla, cuentas)] });
             pintarLineas();
+            if (borradorId) cargarBorrador();
         })
         .catch(function () {
             CL.renderMensajes(document, porId('ccMensajes'), { errores: ['No se pudieron cargar las cuentas de las líneas'] });

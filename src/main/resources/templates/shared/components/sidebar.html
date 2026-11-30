@@ -148,6 +148,20 @@
             </a>
         </li>
 
+        <!-- Borradores de compra del bot gastos_entradas (T-071) -->
+        <li class="menu-item"
+            sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'CUENTA_PAGAR_BORRADORES_GESTIONAR')">
+            <a th:href="@{/compras/borradores}"
+               class="menu-link"
+               data-module="compras-borradores"
+               data-tooltip="Borradores de compra">
+                <div class="menu-icon">
+                    <i class="fas fa-inbox"></i>
+                </div>
+                <span class="menu-text">Borradores de compra</span>
+            </a>
+        </li>
+
         <!-- RRHH -->
         <li class="menu-item"
             sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'RRHH_VER')">
@@ -267,6 +281,20 @@
                     <i class="fas fa-shield-alt"></i>
                 </div>
                 <span class="menu-text">Permisos</span>
+            </a>
+        </li>
+
+        <!-- Tokens de integración (T-071): solo ADMIN -->
+        <li class="menu-item"
+            sec:authorize="hasRole('ADMIN')">
+            <a th:href="@{/admin/integraciones}"
+               class="menu-link"
+               data-module="integraciones"
+               data-tooltip="Tokens de integración">
+                <div class="menu-icon">
+                    <i class="fas fa-plug"></i>
+                </div>
+                <span class="menu-text">Integraciones</span>
             </a>
         </li>
 

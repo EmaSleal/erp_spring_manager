@@ -1,0 +1,9 @@
+{
+  "status": 201,
+  "cuerpo": {
+    "estado": "REGISTRADA",
+    "cuenta_por_pagar": "CPP-*",
+    "id": "*",
+    "motivos": []
+  }
+}
