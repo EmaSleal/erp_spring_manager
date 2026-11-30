@@ -115,6 +115,27 @@ class ParametroRtsServiceJpaTest {
     }
 
     @Test
+    @DisplayName("un factor con más de 6 decimales o de 10000 o más se rechaza; 6 decimales (y ceros sobrantes) se aceptan")
+    void factoresFueraDeLaPrecisionDeLaColumna() {
+        ParametroRtsDTO masDecimales = dto(FUTURO);
+        masDecimales.getFactores().put(CategoriaD105.CAT_2, new java.math.BigDecimal("0.0033001"));
+        assertThatThrownBy(() -> service.crear(masDecimales, usuario)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("6 decimales");
+        ParametroRtsDTO enorme = dto(FUTURO);
+        enorme.getFactores().put(CategoriaD105.CAT_1, new java.math.BigDecimal("10000"));
+        assertThatThrownBy(() -> service.crear(enorme, usuario)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("menor que 10000");
+        ParametroRtsDTO renta = dto(FUTURO);
+        renta.setFactorRenta(new java.math.BigDecimal("0.0100001"));
+        assertThatThrownBy(() -> service.crear(renta, usuario)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("renta");
+        ParametroRtsDTO ok = dto(FUTURO);
+        ok.getFactores().put(CategoriaD105.CAT_2, new java.math.BigDecimal("0.003300000"));
+        ok.setFactorRenta(new java.math.BigDecimal("0.010001"));
+        assertThat(service.crear(ok, usuario).getId()).isNotNull();
+    }
+
+    @Test
     @DisplayName("sin tramo para la fecha: error explícito, sin valores supuestos")
     void sinTramo() {
         service.crear(dto(FUTURO), usuario);

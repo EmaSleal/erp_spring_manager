@@ -118,6 +118,31 @@ class D105ConciliacionServiceTest {
     }
 
     @Test
+    @DisplayName("un rango que cruza un tramo GENERAL solo compara el mayor en los días SIMPLIFICADO")
+    void soloDiasSimplificado() {
+        D105Resultado ok = D105Fixtures.completo();
+        var a = new api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte.Tramo(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31), null);
+        var b = new api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte.Tramo(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), null);
+        D105Resultado r = new D105Resultado(ok.desde(), ok.hasta(), ok.tramo(), List.of(a, b), List.of(), 28, false, ok.estado(),
+            ok.lineas(), ok.resumen(), ok.totalComputable(), ok.cuotaIva(), ok.renta(), ok.cuotaTotal(), ok.cuotaRedondeada(),
+            ok.avisos(), 0);
+        List<Object[]> enero = new ArrayList<>();
+        enero.add(new Object[]{"5.3.01.001", bd("2000000.00")});
+        List<Object[]> marzo = new ArrayList<>();
+        marzo.add(new Object[]{"5.3.01.001", bd("765000.00")});
+        when(mayor.debitosPorCuenta(anyCollection(), eq(a.desde()), eq(a.hasta()), eq(EstadoAsiento.CONTABILIZADO))).thenReturn(enero);
+        when(mayor.debitosPorCuenta(anyCollection(), eq(b.desde()), eq(b.hasta()), eq(EstadoAsiento.CONTABILIZADO))).thenReturn(marzo);
+        when(mayor.debitosNoAutomaticosDeCompra(any(), any(), any(), any(), any())).thenReturn(List.of());
+
+        D105Conciliacion c = new D105ConciliacionService(mayor).conciliar(r);
+
+        // Febrero (GENERAL) nunca se consulta: el mayor suma solo enero y marzo y no hay diferencia espuria.
+        assertThat(c.totalMayor()).isEqualByComparingTo("2765000.00");
+        assertThat(c.diferenciaMayor()).isEqualByComparingTo("0");
+        org.mockito.Mockito.verify(mayor, org.mockito.Mockito.never()).debitosPorCuenta(any(), eq(ok.desde()), eq(ok.hasta()), any());
+    }
+
+    @Test
     @DisplayName("sin líneas incluidas no consulta el mayor")
     void sinLineasIncluidas() {
         D105Resultado ok = D105Fixtures.completo();

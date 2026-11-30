@@ -55,7 +55,8 @@ final class D105Fixtures {
             new ResumenCategoria(CategoriaD105.CAT_4, 0, bd("0.00"), bd("0.00"), bd("0.00"), bd("0.000100"), bd("0.00")),
             new ResumenCategoria(CategoriaD105.EXENTAS, 0, bd("0.00"), bd("0.00"), bd("0.00"), bd("0.000200"), bd("0.00")),
             new ResumenCategoria(CategoriaD105.PROVEEDOR_RTS, 0, bd("0.00"), bd("0.00"), bd("0.00"), bd("0.000300"), bd("0.00")));
-        return new D105Resultado(DESDE, HASTA, tramo, List.of(), List.of(), 0, false, Estado.COMPLETO, lineas, resumen,
+        return new D105Resultado(DESDE, HASTA, tramo,
+            List.of(new api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte.Tramo(DESDE, HASTA, null)), List.of(), 0, false, Estado.COMPLETO, lineas, resumen,
             bd("2765000.00"), bd("45831.25"), bd("27650.00"), bd("73481.25"), bd("73481"),
             List.of(new D105Resultado.Aviso(D105Resultado.AVISO_BORRADORES, "Borradores de compra sin confirmar en el rango: 0"),
                 new D105Resultado.Aviso(D105Resultado.AVISO_RECORDATORIO, "El cálculo no incluye compras fuera del ERP (P-133) ni devoluciones (P-135)")),

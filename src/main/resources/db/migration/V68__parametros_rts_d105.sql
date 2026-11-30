@@ -1,4 +1,4 @@
--- T-070 (ADR-075, ADR-105): parámetros del D-105 por vigencia. Un tramo rige desde vigente_desde hasta el día anterior al
+-- T-070 (ADR-075, ADR-084): parámetros del D-105 por vigencia. Un tramo rige desde vigente_desde hasta el día anterior al
 -- del siguiente. Sin valores por defecto: no se inserta ningún tramo, factor ni cuenta; los factores se cargan desde la
 -- pantalla de parámetros cuando el contador los confirme.
 

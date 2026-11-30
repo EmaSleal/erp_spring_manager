@@ -185,6 +185,7 @@ public class ParametroRtsService {
         if (dto.getFactorRenta() == null || dto.getFactorRenta().signum() < 0) {
             throw new IllegalArgumentException(MSG_FACTOR_RENTA);
         }
+        exigirPrecisionDeColumna(dto.getFactorRenta(), "El factor de renta");
         if (dto.getBaseConIva() == null) {
             throw new IllegalArgumentException(MSG_BASE_CON_IVA);
         }
@@ -209,6 +210,7 @@ public class ParametroRtsService {
             if (f == null || f.signum() < 0) {
                 throw new IllegalArgumentException(String.format(MSG_FACTOR_FALTANTE, c));
             }
+            exigirPrecisionDeColumna(f, "El factor de " + c);
         }
         BigDecimal f13 = factores.get(CategoriaD105.CAT_13);
         for (CategoriaD105 c : List.of(CategoriaD105.EXENTAS, CategoriaD105.CAT_4, CategoriaD105.PROVEEDOR_RTS)) {
@@ -232,6 +234,17 @@ public class ParametroRtsService {
         }
         return new Validado(dto.getVigenteDesde(), dto.getFactorRenta(), dto.getBaseConIva(), nota.isEmpty() ? null : nota,
             cuentas, factores);
+    }
+
+    /** Las columnas son DECIMAL(10,6): más de 6 decimales o un valor de 10000 o más no caben y no se redondean en silencio. */
+    private static void exigirPrecisionDeColumna(BigDecimal valor, String nombre) {
+        BigDecimal v = valor.stripTrailingZeros();
+        if (v.scale() > 6) {
+            throw new IllegalArgumentException(nombre + " admite como máximo 6 decimales");
+        }
+        if (v.compareTo(new BigDecimal("10000")) >= 0) {
+            throw new IllegalArgumentException(nombre + " debe ser menor que 10000");
+        }
     }
 
     private static void llenarHijos(ParametroRts tramo, Validado v) {

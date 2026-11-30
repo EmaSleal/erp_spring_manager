@@ -9,6 +9,7 @@ import api.astro.whats_orders_manager.modules.d105.service.D105Conciliacion.Asie
 import api.astro.whats_orders_manager.modules.d105.service.D105Conciliacion.FilaCategoria;
 import api.astro.whats_orders_manager.modules.d105.service.D105Conciliacion.FilaCuenta;
 import api.astro.whats_orders_manager.modules.d105.service.D105Resultado.Linea;
+import api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,14 +54,17 @@ public class D105ConciliacionService {
         Map<String, BigDecimal> debitos = new TreeMap<>();
         List<AsientoExplicativo> asientos = new ArrayList<>();
         if (!porCuenta.isEmpty()) {
-            for (Object[] fila : mayor.debitosPorCuenta(porCuenta.keySet(), r.desde(), r.hasta(), EstadoAsiento.CONTABILIZADO)) {
-                debitos.put((String) fila[0], fila[1] == null ? BigDecimal.ZERO : (BigDecimal) fila[1]);
-            }
-            for (DetalleAsiento d : mayor.debitosNoAutomaticosDeCompra(porCuenta.keySet(), r.desde(), r.hasta(),
-                EstadoAsiento.CONTABILIZADO, TipoAsiento.AUTOMATICO_COMPRA)) {
-                asientos.add(new AsientoExplicativo(d.getAsiento().getNumero(), d.getAsiento().getFecha(),
-                    d.getAsiento().getTipo() == null ? null : d.getAsiento().getTipo().name(), d.getAsiento().getConcepto(),
-                    d.getCuenta().getCodigo(), d.getDebe()));
+            // Solo los días SIMPLIFICADO: el detalle excluye los demás, así que el mayor también.
+            for (PoliticaRegimenReporte.Tramo t : r.intervalosSimplificado()) {
+                for (Object[] fila : mayor.debitosPorCuenta(porCuenta.keySet(), t.desde(), t.hasta(), EstadoAsiento.CONTABILIZADO)) {
+                    debitos.merge((String) fila[0], fila[1] == null ? BigDecimal.ZERO : (BigDecimal) fila[1], BigDecimal::add);
+                }
+                for (DetalleAsiento d : mayor.debitosNoAutomaticosDeCompra(porCuenta.keySet(), t.desde(), t.hasta(),
+                    EstadoAsiento.CONTABILIZADO, TipoAsiento.AUTOMATICO_COMPRA)) {
+                    asientos.add(new AsientoExplicativo(d.getAsiento().getNumero(), d.getAsiento().getFecha(),
+                        d.getAsiento().getTipo() == null ? null : d.getAsiento().getTipo().name(), d.getAsiento().getConcepto(),
+                        d.getCuenta().getCodigo(), d.getDebe()));
+                }
             }
         }
 
