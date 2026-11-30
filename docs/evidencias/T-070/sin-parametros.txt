@@ -1,0 +1,11 @@
+Dashboard
+Contabilidad
+Reportes
+D-105
+D-105 · Registro de compras
+Cuota del régimen de tributación simplificada calculada desde las cuentas por pagar. Solo lectura: no declara ni genera asientos.
+Faltan los parámetros del D-105 para este período
+No hay un tramo de parámetros (factores, cuentas de compra y base) vigente al
+2026-12-31. No se calcula nada con valores supuestos.
+Faltan los parámetros del D-105 (factores, cuentas de compra y base) para la fecha 2026-12-31. Regístrelos en la pantalla de parámetros antes de calcular
+Cargar los parámetros del D-105

@@ -1,0 +1,37 @@
+Dashboard
+Contabilidad
+Reportes
+D-105
+D-105 · Registro de compras
+Cuota del régimen de tributación simplificada calculada desde las cuentas por pagar. Solo lectura: no declara ni genera asientos.
+Excel
+CSV
+PDF
+Período
+2027-01-01 a 2027-03-31
+COMPLETO
+Tramo de parámetros aplicado (vigente al 2027-03-31 )
+Desde 2027-01-01
+· base con IVA
+Smoke T-070: factores de referencia
+Cuentas de compra: 5.3.01
+Días fuera del régimen simplificado
+0 día(s)
+0 borrador(es) de compra sin confirmar en el rango
+El cálculo no incluye compras hechas fuera del ERP (P-133) ni devoluciones a proveedores (P-135)
+Borradores de compra sin confirmar en el rango: 0
+Resumen por categoría
+Categoría | Líneas | Base CRC | IVA CRC | Monto computable | Factor | Cuota | 13 % | 2 | 300,000.00 | 39,000.00 | 339,000.00 | 0.020000 | 6,780.00 | 2 % | 0 | 0.00 | 0.00 | 0.00 | 0.003300 | 0.00 | 1 % | 1 | 50,000.00 | 500.00 | 50,500.00 | 0.001250 | 63.13 | 4 % | 0 | 0.00 | 0.00 | 0.00 | 0.010000 | 0.00 | Exentas | 0 | 0.00 | 0.00 | 0.00 | 0.002000 | 0.00 | Proveedor del régimen simplificado | 0 | 0.00 | 0.00 | 0.00 | 0.003000 | 0.00 | Total computable | 389,500.00
+Cuota de IVA | 6,843.13
+Renta (0.010000 × total computable) | 3,895.00
+Cuota total | 10,738.13
+Cuota total redondeada | 10,738
+Detalle de líneas (registro de compras)
+Fecha comprobante | CxP | Cédula | Proveedor | Régimen prov. | N.º comprobante | Clave | Cuenta | Tarifa | Mon. | T. cambio | Base | IVA | Total CRC | Categoría | Estado | Motivo | 2027-02-10 | CPP-2027-00001 | 3101000111 | Distribuidora de Smoke S.A. | SIN_VERIFICAR | FAC-0001 | | | 5.3.01.001 | 08 | CRC | 1.00000 | 100,000.00 | 13,000.00 | 113,000.00 | 13 % | Incluida | | | 2027-02-12 | CPP-2027-00002 | 3101000111 | Distribuidora de Smoke S.A. | SIN_VERIFICAR | FAC-0002 | | | 5.3.01.002 | 02 | CRC | 1.00000 | 50,000.00 | 500.00 | 50,500.00 | 1 % | Incluida | | | 2027-01-20 | CPP-2027-00003 | 3101000111 | Distribuidora de Smoke S.A. | SIN_VERIFICAR | FAC-0003 | | | 5.3.01.001 | 08 | CRC | 1.00000 | 200,000.00 | 26,000.00 | 226,000.00 | 13 % | Incluida | | | 2027-02-14 | CPP-2027-00004 | 3101000111 | Distribuidora de Smoke S.A. | SIN_VERIFICAR | FAC-0004 | | | 5.1.01.001 | 08 | CRC | 1.00000 | 10,000.00 | 1,300.00 | 11,300.00 | — | Excluida | Cuenta fuera de las cuentas de compra | Conciliación
+1. Detalle incluido frente al resumen por categoría
+Cuadra
+Categoría | Resumen | Σ detalle | Diferencia | 13 % | 339,000.00 | 339,000.00 | 0.00 | 2 % | 0.00 | 0.00 | 0.00 | 1 % | 50,500.00 | 50,500.00 | 0.00 | 4 % | 0.00 | 0.00 | 0.00 | Exentas | 0.00 | 0.00 | 0.00 | Proveedor del régimen simplificado | 0.00 | 0.00 | 0.00 | 2. Detalle por cuenta frente a los débitos del mayor
+Se compara el monto computable en colones de las líneas incluidas (base con IVA o sin IVA, según el tramo) contra los débitos de los asientos contabilizados en esas mismas cuentas
+Cuenta | Σ detalle (computable) | Débitos del mayor | Diferencia (mayor − detalle) | 5.3.01.001 Compras de mercaderia | 339,000.00 | 344,000.00 | 5,000.00 | 5.3.01.002 Insumos incorporados al producto | 50,500.00 | 50,500.00 | 0.00 | Total | 389,500.00 | 394,500.00 | 5,000.00 | Los asientos de compra pueden quedar fechados en el primer período abierto (ADR-079), por lo que un corrimiento de fecha puede explicar diferencias; el débito del mayor incluye además el IVA no acreditable que la compra cargó a la cuenta
+Asientos que no son de compra automática en esas cuentas (pueden explicar la diferencia)
+Asiento | Fecha | Tipo | Concepto | Cuenta | Débito | ASI-2027-0100 | 2027-02-20 | MANUAL | Ajuste manual de mercaderia (smoke) | 5.3.01.001 | 5,000.00 | 
