@@ -50,6 +50,7 @@ public class ConfiguracionController {
     static final String TAB_PRESENTACIONES = "presentaciones";
     static final String TAB_REGIMEN_TRIBUTARIO = "regimen-tributario";
     static final String TAB_TOPE_COMPRAS_RTS = "tope-compras-rts";
+    static final String TAB_PARAMETROS_RTS = "parametros-rts";
     static final Set<String> TABS_VALIDOS = Set.of(
             TAB_EMPRESA,
             "facturacion",
@@ -58,7 +59,8 @@ public class ConfiguracionController {
             "notificaciones",
             TAB_PRESENTACIONES,
             TAB_REGIMEN_TRIBUTARIO,
-            TAB_TOPE_COMPRAS_RTS
+            TAB_TOPE_COMPRAS_RTS,
+            TAB_PARAMETROS_RTS
     );
 
     private final EmpresaService empresaService;
@@ -102,7 +104,8 @@ public class ConfiguracionController {
     @GetMapping
     @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'CONFIG_VER') "
             + "or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TRIBUTARIO_GESTIONAR') "
-            + "or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')")
+            + "or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR') "
+            + "or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR')")
     public String index(@RequestParam(required = false) String tab, Model model, Authentication authentication) {
         String tabSolicitado = tab;
         if ((tabSolicitado == null || tabSolicitado.isBlank()) && model.asMap().get("activeTab") instanceof String flashTab) {
@@ -161,6 +164,8 @@ public class ConfiguracionController {
             case TAB_REGIMEN_TRIBUTARIO -> permisoService.tienePermisoPorCodigo(email, "REGIMEN_TRIBUTARIO_GESTIONAR")
                     || permisoService.tienePermisoPorCodigo(email, "CONFIG_VER");
             case TAB_TOPE_COMPRAS_RTS -> permisoService.tienePermisoPorCodigo(email, "REGIMEN_TOPE_COMPRAS_GESTIONAR");
+            case TAB_PARAMETROS_RTS -> permisoService.tienePermisoPorCodigo(email, "REGIMEN_PARAMETROS_RTS_GESTIONAR")
+                    || permisoService.tienePermisoPorCodigo(email, "REPORTE_D105_VER");
             default -> true;
         };
     }

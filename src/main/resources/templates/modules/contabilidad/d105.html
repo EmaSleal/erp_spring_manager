@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      lang="es">
+<head th:replace="~{shared/layout :: head}">
+    <title>D-105</title>
+</head>
+<body>
+    <div th:replace="~{shared/components/navbar :: navbar}"></div>
+    <div th:replace="~{shared/components/sidebar :: sidebar}"></div>
+
+    <main class="main-content module-contabilidad-scope">
+        <div class="container-fluid py-4">
+            <nav aria-label="breadcrumb" class="mb-3">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a th:href="@{/dashboard}"><i class="fas fa-home"></i> Dashboard</a></li>
+                    <li class="breadcrumb-item"><a th:href="@{/contabilidad}">Contabilidad</a></li>
+                    <li class="breadcrumb-item"><a th:href="@{/contabilidad/reportes}">Reportes</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">D-105</li>
+                </ol>
+            </nav>
+
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                <div>
+                    <h1 class="h3 mb-1"><i class="fas fa-file-invoice-dollar text-module-contabilidad"></i> D-105 · Registro de compras</h1>
+                    <p class="text-muted mb-0">Cuota del régimen de tributación simplificada calculada desde las cuentas por pagar. Solo lectura: no declara ni genera asientos.</p>
+                </div>
+                <div class="export-buttons" th:if="${resultado != null}">
+                    <a class="btn btn-outline-secondary" id="lnkD105Excel" th:href="@{'/contabilidad/d105/exportar/excel?' + ${periodo.query()}}"><i class="fas fa-file-excel"></i> Excel</a>
+                    <a class="btn btn-outline-secondary" id="lnkD105Csv" th:href="@{'/contabilidad/d105/exportar/csv?' + ${periodo.query()}}"><i class="fas fa-file-csv"></i> CSV</a>
+                    <a class="btn btn-outline-secondary" id="lnkD105Pdf" th:href="@{'/contabilidad/d105/exportar/pdf?' + ${periodo.query()}}"><i class="fas fa-file-pdf"></i> PDF</a>
+                </div>
+            </div>
+
+            <div class="alert alert-danger" role="alert" th:if="${errorPeriodo != null}" th:text="${errorPeriodo}">Error</div>
+
+            <!-- Selector de período -->
+            <form th:action="@{/contabilidad/d105}" method="get" class="card card-body border-0 shadow-sm mb-4" id="formD105">
+                <div class="row g-3 align-items-end">
+                    <div class="col-6 col-md-2">
+                        <label for="d105Modo" class="form-label">Vista</label>
+                        <select id="d105Modo" name="modo" class="form-select">
+                            <option value="trimestral" th:selected="${!periodo.mensual()}">Trimestral</option>
+                            <option value="mensual" th:selected="${periodo.mensual()}">Mensual (vista previa)</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label for="d105Anio" class="form-label">Año</label>
+                        <input type="number" id="d105Anio" name="anio" class="form-control" min="2000" max="2100" th:value="${periodo.anio()}">
+                    </div>
+                    <div class="col-6 col-md-2" id="d105GrupoTrimestre">
+                        <label for="d105Trimestre" class="form-label">Trimestre</label>
+                        <select id="d105Trimestre" name="trimestre" class="form-select">
+                            <option th:each="t : ${#numbers.sequence(1, 4)}" th:value="${t}" th:text="${'T' + t}" th:selected="${t == periodo.trimestre()}">T1</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2 d-none" id="d105GrupoMes">
+                        <label for="d105Mes" class="form-label">Mes</label>
+                        <select id="d105Mes" name="mes" class="form-select">
+                            <option th:each="m : ${#numbers.sequence(1, 12)}" th:value="${m}" th:text="${m}" th:selected="${m == periodo.mes()}">1</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-filter"></i> Consultar</button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Sin parámetros -->
+            <div class="alert alert-warning" role="alert" id="d105SinParametros" th:if="${parametrosFaltantes}">
+                <h2 class="h5"><i class="fas fa-exclamation-triangle me-1"></i> Faltan los parámetros del D-105 para este período</h2>
+                <p class="mb-2">No hay un tramo de parámetros (factores, cuentas de compra y base) vigente al
+                    <strong th:text="${periodo.hasta()}">2027-03-31</strong>. No se calcula nada con valores supuestos.</p>
+                <p class="mb-0 small text-muted" th:text="${mensajeParametros}">Detalle</p>
+                <a class="btn btn-sm btn-outline-dark mt-2" th:href="@{/configuracion(tab='parametros-rts')}"
+                   sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR')">
+                    <i class="fas fa-sliders-h me-1"></i>Cargar los parámetros del D-105
+                </a>
+            </div>
+
+            <th:block th:if="${resultado != null}">
+                <!-- Encabezado -->
+                <div class="card border-0 shadow-sm mb-4" id="d105Encabezado">
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <div class="text-muted small">Período</div>
+                                <div class="fw-bold" th:text="${resultado.desde().toString() + ' a ' + resultado.hasta().toString()}">2027-01-01 a 2027-03-31</div>
+                                <span class="badge" th:classappend="${resultado.estado().name() == 'COMPLETO'} ? 'bg-success' : 'bg-danger'"
+                                      th:text="${resultado.estado().name()}">COMPLETO</span>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted small">Tramo de parámetros aplicado (vigente al <span th:text="${resultado.hasta()}"></span>)</div>
+                                <div class="fw-bold">Desde <span th:text="${resultado.tramo().vigenteDesde()}">2027-01-01</span>
+                                    · base <span th:text="${resultado.tramo().baseConIva()} ? 'con IVA' : 'sin IVA'">con IVA</span></div>
+                                <div class="small" th:text="${resultado.tramo().nota()}">Nota</div>
+                                <div class="small text-muted">Cuentas de compra: <span th:text="${#strings.listJoin(resultado.tramo().cuentas(), ', ')}">5.3.01</span></div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted small">Días fuera del régimen simplificado</div>
+                                <div class="fw-bold"><span th:text="${resultado.diasExcluidos()}">0</span> día(s)</div>
+                                <ul class="small mb-0 ps-3">
+                                    <li th:each="i : ${resultado.intervalosExcluidos()}"
+                                        th:text="${i.desde().toString() + ' a ' + i.hasta().toString() + ': ' + i.motivo()}">intervalo</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="alert alert-warning py-2 mt-3 mb-0" role="alert" th:if="${resultado.tramoCambiaEnRango()}">
+                            <i class="fas fa-exclamation-triangle me-1"></i>
+                            Los parámetros cambian dentro del rango: se aplica el tramo vigente al final del período a todas las compras.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Avisos -->
+                <div class="mb-4" id="d105Avisos">
+                    <div role="note" th:each="a : ${resultado.avisos()}"
+                         th:class="${a.tipo() == 'RECORDATORIO_ALCANCE' or a.tipo() == 'BORRADORES_SIN_CONFIRMAR'} ? 'alert alert-secondary py-2 mb-2' : 'alert alert-warning py-2 mb-2'">
+                        <i class="fas fa-info-circle me-1"></i><span th:text="${a.mensaje()}">Aviso</span>
+                    </div>
+                    <div class="small text-muted">Borradores de compra sin confirmar en el rango: <strong th:text="${resultado.borradoresSinConfirmar()}">0</strong></div>
+                </div>
+
+                <!-- Resumen -->
+                <div class="card border-0 shadow-sm mb-4" id="d105Resumen">
+                    <div class="card-header bg-white"><h2 class="h6 mb-0">Resumen por categoría</h2></div>
+                    <div class="card-body table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Categoría</th><th class="text-end">Líneas</th><th class="text-end">Base CRC</th>
+                                    <th class="text-end">IVA CRC</th><th class="text-end">Monto computable</th>
+                                    <th class="text-end">Factor</th><th class="text-end">Cuota</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="c : ${resultado.resumen()}" th:attr="data-categoria=${c.categoria().name()}">
+                                    <td th:text="${c.categoria().etiqueta}">13 %</td>
+                                    <td class="text-end" th:text="${c.lineas()}">0</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(c.baseCrc(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(c.ivaCrc(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(c.montoComputable(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(c.factor(), 1, 'DEFAULT', 6, 'DEFAULT')}">0.000000</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(c.cuota(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="alert alert-danger mt-3 mb-0" role="alert" id="d105Incompleto" th:if="${resultado.estado().name() == 'INCOMPLETO'}">
+                            <strong>INCOMPLETO: no se muestra la cuota.</strong>
+                            Hay líneas sin tarifa, con tarifa sin categoría o en moneda extranjera sin tipo de cambio; los subtotales de arriba
+                            son parciales. Corrija esas líneas para ver la renta, la cuota total y la cuota redondeada.
+                        </div>
+                        <dl class="row mt-3 mb-0" id="d105Totales" th:if="${resultado.estado().name() == 'COMPLETO'}">
+                            <dt class="col-sm-4">Total computable</dt>
+                            <dd class="col-sm-8 text-end" id="d105TotalComputable" th:text="${#numbers.formatDecimal(resultado.totalComputable(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
+                            <dt class="col-sm-4">Cuota de IVA</dt>
+                            <dd class="col-sm-8 text-end" id="d105CuotaIva" th:text="${#numbers.formatDecimal(resultado.cuotaIva(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
+                            <dt class="col-sm-4">Renta (<span th:text="${#numbers.formatDecimal(resultado.tramo().factorRenta(), 1, 'DEFAULT', 6, 'DEFAULT')}">0.01</span> × total computable)</dt>
+                            <dd class="col-sm-8 text-end" id="d105Renta" th:text="${#numbers.formatDecimal(resultado.renta(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
+                            <dt class="col-sm-4">Cuota total</dt>
+                            <dd class="col-sm-8 text-end" id="d105CuotaTotal" th:text="${#numbers.formatDecimal(resultado.cuotaTotal(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
+                            <dt class="col-sm-4 fs-5">Cuota total redondeada</dt>
+                            <dd class="col-sm-8 text-end fs-5 fw-bold" id="d105CuotaRedondeada" th:text="${#numbers.formatDecimal(resultado.cuotaRedondeada(), 1, 'DEFAULT', 0, 'DEFAULT')}">0</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                <!-- Comparación con gastos_entradas (solo mensual) -->
+                <div class="card border-0 shadow-sm mb-4" id="d105Gastos" th:if="${periodo.mensual()}">
+                    <div class="card-header bg-white"><h2 class="h6 mb-0">Comparación con gastos_entradas del mes</h2></div>
+                    <div class="card-body">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label for="d105GastosEntradas" class="form-label">Total del mes según gastos_entradas (₡)</label>
+                                <input type="text" inputmode="decimal" id="d105GastosEntradas" class="form-control" autocomplete="off"
+                                       placeholder="0.00">
+                                <div class="form-text">No se guarda: solo sirve para comparar en esta pantalla.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted small">Total de compras incluidas del mes (monto computable)</div>
+                                <div class="fs-5 fw-bold" id="d105TotalIncluidas"
+                                     th:attr="data-total=${conciliacion.totalDetalle().toPlainString()}"
+                                     th:text="${#numbers.formatDecimal(conciliacion.totalDetalle(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="alert alert-secondary mb-0" id="d105DiferenciaGastos" role="status">Ingrese el total del mes según gastos_entradas para ver la diferencia.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detalle -->
+                <div class="card border-0 shadow-sm mb-4" id="d105Detalle">
+                    <div class="card-header bg-white"><h2 class="h6 mb-0">Detalle de líneas (registro de compras)</h2></div>
+                    <div class="card-body table-responsive">
+                        <table class="table table-sm table-hover align-middle" id="tablaD105Detalle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha comprobante</th><th>CxP</th><th>Cédula</th><th>Proveedor</th><th>Régimen prov.</th>
+                                    <th>N.º comprobante</th><th>Clave</th><th>Cuenta</th><th>Tarifa</th><th>Mon.</th>
+                                    <th class="text-end">T. cambio</th><th class="text-end">Base</th><th class="text-end">IVA</th>
+                                    <th class="text-end">Total CRC</th><th>Categoría</th><th>Estado</th><th>Motivo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="l : ${resultado.lineas()}" th:classappend="${!l.incluida()} ? 'table-secondary'">
+                                    <td th:text="${l.fechaComprobante()}">2027-01-05</td>
+                                    <td th:text="${l.cxpNumero()}">CXP-1</td>
+                                    <td th:text="${l.proveedorCedula()}">3-101</td>
+                                    <td th:text="${l.proveedorNombre()}">Proveedor</td>
+                                    <td th:text="${l.regimenProveedor()}">GENERAL</td>
+                                    <td th:text="${l.numeroComprobante()}">001</td>
+                                    <td class="small text-break" th:text="${l.claveComprobante()}">clave</td>
+                                    <td th:text="${l.cuentaCodigo()}">5.3.01.001</td>
+                                    <td th:text="${l.codigoTarifa()}">08</td>
+                                    <td th:text="${l.moneda()}">CRC</td>
+                                    <td class="text-end" th:text="${l.tipoCambio()}">1</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(l.base(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(l.iva(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(l.totalCrc(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    <td th:text="${l.categoria() != null} ? ${l.categoria().etiqueta} : '—'">13 %</td>
+                                    <td><span class="badge" th:classappend="${l.incluida()} ? 'bg-success' : 'bg-secondary'"
+                                              th:text="${l.incluida()} ? 'Incluida' : 'Excluida'">Incluida</span></td>
+                                    <td class="small" th:text="${l.motivo()}">motivo</td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(resultado.lineas())}">
+                                    <td colspan="17" class="text-center text-muted py-4">No hay líneas de compra en el período.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Conciliación -->
+                <div class="card border-0 shadow-sm mb-4" id="d105Conciliacion">
+                    <div class="card-header bg-white"><h2 class="h6 mb-0">Conciliación</h2></div>
+                    <div class="card-body">
+                        <h3 class="h6">1. Detalle incluido frente al resumen por categoría
+                            <span class="badge" th:classappend="${conciliacion.detalleCuadraConResumen()} ? 'bg-success' : 'bg-danger'"
+                                  th:text="${conciliacion.detalleCuadraConResumen()} ? 'Cuadra' : 'No cuadra'">Cuadra</span></h3>
+                        <div class="table-responsive mb-4">
+                            <table class="table table-sm mb-0">
+                                <thead><tr><th>Categoría</th><th class="text-end">Resumen</th><th class="text-end">Σ detalle</th><th class="text-end">Diferencia</th></tr></thead>
+                                <tbody>
+                                    <tr th:each="f : ${conciliacion.categorias()}">
+                                        <td th:text="${f.categoria().etiqueta}">13 %</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(f.resumen(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(f.detalle(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(f.diferencia(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h3 class="h6">2. Detalle por cuenta frente a los débitos del mayor</h3>
+                        <p class="small text-muted mb-2" th:text="${montoComparado}">Monto comparado</p>
+                        <div class="table-responsive mb-2">
+                            <table class="table table-sm mb-0">
+                                <thead><tr><th>Cuenta</th><th class="text-end">Σ detalle (computable)</th><th class="text-end">Débitos del mayor</th><th class="text-end">Diferencia (mayor − detalle)</th></tr></thead>
+                                <tbody>
+                                    <tr th:each="f : ${conciliacion.cuentas()}" th:classappend="${f.diferencia().signum() != 0} ? 'table-warning'">
+                                        <td th:text="${f.cuentaCodigo() + ' ' + f.cuentaNombre()}">5.3.01.001</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(f.detalle(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(f.mayor(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(f.diferencia(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    </tr>
+                                    <tr th:if="${#lists.isEmpty(conciliacion.cuentas())}">
+                                        <td colspan="4" class="text-center text-muted">No hay líneas incluidas que conciliar.</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr class="fw-bold">
+                                        <td>Total</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(conciliacion.totalDetalle(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(conciliacion.totalMayor(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(conciliacion.diferenciaMayor(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                        <p class="small text-muted" th:text="${notaFechas}">Nota</p>
+
+                        <h3 class="h6">Asientos que no son de compra automática en esas cuentas (pueden explicar la diferencia)</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0" id="tablaD105Asientos">
+                                <thead><tr><th>Asiento</th><th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Cuenta</th><th class="text-end">Débito</th></tr></thead>
+                                <tbody>
+                                    <tr th:each="a : ${conciliacion.asientosQueExplican()}">
+                                        <td th:text="${a.numero()}">AS-1</td>
+                                        <td th:text="${a.fecha()}">2027-01-10</td>
+                                        <td th:text="${a.tipo()}">MANUAL</td>
+                                        <td th:text="${a.concepto()}">Concepto</td>
+                                        <td th:text="${a.cuentaCodigo()}">5.3.01.001</td>
+                                        <td class="text-end" th:text="${#numbers.formatDecimal(a.debe(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</td>
+                                    </tr>
+                                    <tr th:if="${#lists.isEmpty(conciliacion.asientosQueExplican())}">
+                                        <td colspan="6" class="text-center text-muted">Ninguno en el período.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </th:block>
+        </div>
+    </main>
+
+    <div th:replace="~{shared/layout :: scripts}"></div>
+    <script th:src="@{/modules/contabilidad/js/d105.js}"></script>
+</body>
+</html>

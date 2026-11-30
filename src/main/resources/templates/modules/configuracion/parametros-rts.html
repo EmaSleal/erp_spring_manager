@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      lang="es">
+<body>
+
+<!-- Fragmento del tab Parámetros del D-105 (T-070, ADR-075) -->
+<div th:fragment="parametrosRtsTab">
+    <div class="mb-4">
+        <h5 class="mb-1"><i class="fas fa-sliders-h text-primary me-2"></i>Parámetros del D-105</h5>
+        <p class="text-muted small mb-0">Factores por categoría, factor de renta, base y cuentas de compra, por vigencia. No hay valores por defecto: sin un tramo vigente el D-105 no se calcula.</p>
+    </div>
+
+    <div class="alert alert-info" role="note">
+        <i class="fas fa-info-circle me-1"></i>
+        Un tramo que ya empezó no se edita ni se borra: se corrige con uno nuevo. No se aceptan dos tramos con el mismo inicio ni un tramo al que le falte el factor de alguna categoría.
+        El factor de exentas, 4 % o proveedor del régimen simplificado no puede ser igual al del 13 % sin una confirmación explícita, que queda en la nota.
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5" sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR')">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white"><h6 class="mb-0" id="tituloFormRts">Agregar tramo</h6></div>
+                <div class="card-body">
+                    <form id="formRts" novalidate>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="rtsDesde" class="form-label">Vigente desde <span class="text-danger">*</span></label>
+                                <input type="date" id="rtsDesde" class="form-control" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label for="rtsBase" class="form-label">Base <span class="text-danger">*</span></label>
+                                <select id="rtsBase" class="form-select" required>
+                                    <option value="">Seleccione…</option>
+                                    <option value="true">Con IVA incluido</option>
+                                    <option value="false">Sin IVA</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="rtsRenta" class="form-label">Factor de renta <span class="text-danger">*</span></label>
+                                <input type="text" inputmode="decimal" id="rtsRenta" class="form-control" placeholder="0.010" />
+                            </div>
+                            <div class="col-md-6">
+                                <label for="rtsCuentas" class="form-label">Cuentas de compra (códigos raíz) <span class="text-danger">*</span></label>
+                                <input type="text" id="rtsCuentas" class="form-control" placeholder="5.3.01, 5.3.02" />
+                            </div>
+                            <div class="col-12"><div class="fw-semibold small">Factor por categoría <span class="text-danger">*</span></div></div>
+                            <div class="col-6 col-md-4" th:each="c : ${T(api.astro.whats_orders_manager.modules.d105.model.CategoriaD105).values()}">
+                                <label class="form-label small" th:for="${'rtsFactor_' + c.name()}" th:text="${c.etiqueta}">13 %</label>
+                                <input type="text" inputmode="decimal" class="form-control rts-factor" th:id="${'rtsFactor_' + c.name()}"
+                                       th:attr="data-categoria=${c.name()}" />
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="rtsConfirmar" />
+                                    <label class="form-check-label small" for="rtsConfirmar">
+                                        Confirmo que el factor de exentas, 4 % o proveedor del régimen simplificado es igual al del 13 % (queda registrado en la nota).
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <label for="rtsNota" class="form-label">Nota</label>
+                                <input type="text" id="rtsNota" class="form-control" maxlength="300" />
+                            </div>
+                        </div>
+                        <div class="text-danger small my-2" id="rtsError" role="alert"></div>
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary" id="btnGuardarRts"><i class="fas fa-save me-1"></i>Guardar</button>
+                            <button type="button" class="btn btn-outline-secondary" id="btnNuevoRts">Nuevo</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" id="tablaRts"
+                               th:attr="data-puede-gestionar=${#authorization.expression('@permisoService.tienePermisoPorCodigo(#authentication.name, ''REGIMEN_PARAMETROS_RTS_GESTIONAR'')')}">
+                            <thead>
+                                <tr>
+                                    <th>Desde</th><th>Estado</th><th>Base</th><th>Renta</th><th>Factores</th><th>Cuentas</th><th>Nota</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="rtsCuerpo"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

@@ -145,6 +145,27 @@
                     </div>
                 </div>
 
+                <!-- D-105 (T-070) -->
+                <div class="col-md-6 col-lg-4"
+                     sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REPORTE_D105_VER')">
+                    <div class="card border-0 shadow-sm h-100 hover-shadow">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center mb-3">
+                                <div class="bg-secondary p-3 rounded-circle me-3">
+                                    <i class="fas fa-file-invoice-dollar fa-2x text-white"></i>
+                                </div>
+                                <h5 class="card-title mb-0">D-105</h5>
+                            </div>
+                            <p class="card-text text-muted">
+                                Registro de compras y cuota del régimen simplificado, por trimestre o vista previa mensual, con conciliación y exportación.
+                            </p>
+                            <a id="lnkD105" th:href="@{/contabilidad/d105}" class="btn btn-outline-secondary w-100">
+                                <i class="fas fa-calculator"></i> Abrir
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Análisis de Cuentas -->
                 <div class="col-md-6 col-lg-4">
                     <div class="card border-0 shadow-sm h-100 hover-shadow">

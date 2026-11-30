@@ -188,6 +188,24 @@
                         </button>
                     </li>
 
+
+                    <!-- Tab Parámetros del D-105 (T-070) -->
+                    <li class="nav-item" role="presentation"
+                        sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR') or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REPORTE_D105_VER')">
+                        <button class="nav-link"
+                                th:classappend="${activeTab == 'parametros-rts'} ? 'active' : ''"
+                                id="parametros-rts-tab"
+                                data-tab-slug="parametros-rts"
+                                data-bs-toggle="tab"
+                                data-bs-target="#parametros-rts"
+                                type="button"
+                                role="tab"
+                                aria-controls="parametros-rts"
+                                th:attr="aria-selected=${activeTab == 'parametros-rts'}">
+                            <i class="fas fa-sliders-h me-2"></i> Parámetros del D-105
+                        </button>
+                    </li>
+
                 </ul>
             </div>
 
@@ -285,6 +303,19 @@
 
                     </div>
 
+
+                    <!-- Contenido Tab Parámetros del D-105 (T-070) -->
+                    <div class="tab-pane fade"
+                         sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR') or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REPORTE_D105_VER')"
+                         th:classappend="${activeTab == 'parametros-rts'} ? 'show active' : ''"
+                         id="parametros-rts"
+                         role="tabpanel"
+                         aria-labelledby="parametros-rts-tab">
+
+                        <div th:replace="~{modules/configuracion/parametros-rts :: parametrosRtsTab}"></div>
+
+                    </div>
+
                 </div>
             </div>
         </div>
@@ -317,5 +348,7 @@
             th:src="@{/modules/configuracion/js/regimen-tributario.js}"></script>
     <script sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_TOPE_COMPRAS_GESTIONAR')"
             th:src="@{/modules/configuracion/js/tope-compras-rts.js}"></script>
+    <script sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR') or @permisoService.tienePermisoPorCodigo(#authentication.name, 'REPORTE_D105_VER')"
+            th:src="@{/modules/configuracion/js/parametros-rts.js}"></script>
 </body>
 </html>

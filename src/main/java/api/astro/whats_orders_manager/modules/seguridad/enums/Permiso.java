@@ -51,6 +51,7 @@ public enum Permiso {
     REPORTE_EXPORTAR_PDF("Exportar PDF", "Exportar reportes a PDF"),
     REPORTE_EXPORTAR_EXCEL("Exportar Excel", "Exportar reportes a Excel"),
     REPORTE_EXPORTAR_CSV("Exportar CSV", "Exportar reportes a CSV"),
+    REPORTE_D105_VER("Ver el D-105", "Ver el cálculo trimestral y la vista previa mensual del D-105 del régimen simplificado"),
     
     // ==================== CONFIGURACIÓN ====================
     
@@ -130,6 +131,7 @@ public enum Permiso {
     CUENTA_PAGAR_REGISTRAR_PAGO("Registrar pago a proveedor", "Registrar pagos de cuentas por pagar"),
     CUENTA_PAGAR_ANULAR("Anular cuentas por pagar", "Anular cuentas por pagar sin pagos activos (operación crítica)"),
     REGIMEN_TRIBUTARIO_GESTIONAR("Gestionar el régimen tributario", "Agregar, corregir y borrar tramos futuros del régimen tributario con vigencia (operación crítica)"),
+    REGIMEN_PARAMETROS_RTS_GESTIONAR("Gestionar los parámetros del D-105", "Crear, corregir y borrar tramos futuros de parámetros del D-105 (factores, cuentas de compra y base) (operación crítica)"),
     REGIMEN_TOPE_COMPRAS_GESTIONAR("Gestionar el tope de compras del RTS", "Registrar y corregir por año el salario base, el multiplicador y los umbrales del tope de compras del régimen simplificado (operación crítica)"),
     PRORRATA_IVA_GESTIONAR("Gestionar la prorrata del IVA", "Registrar y corregir el porcentaje provisional de prorrata del IVA por año (operación crítica)"),
 
@@ -227,6 +229,7 @@ public enum Permiso {
                this == PRORRATA_IVA_GESTIONAR ||
                this == REGIMEN_TRIBUTARIO_GESTIONAR ||
                this == REGIMEN_TOPE_COMPRAS_GESTIONAR ||
+               this == REGIMEN_PARAMETROS_RTS_GESTIONAR ||
                this == SALDO_FAVOR_DEVOLUCION_APROBAR ||
                this == CONTABILIDAD_ELIMINAR ||
                this == CONTABILIDAD_ANULAR ||
