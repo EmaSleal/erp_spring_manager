@@ -20,7 +20,21 @@
             </div>
 
             <!-- T-058 (ADR-077 §1-2): un solo envío crea la cuenta por pagar y su pago; todo se pinta con textContent -->
-            <form id="formCompraContado" novalidate th:data-hoy="${hoy}" th:data-adjunto-max="${tamanoMaximoAdjunto}" autocomplete="off">
+            <!-- T-071: con borradorId el formulario completa y confirma un borrador del bot gastos_entradas (foto y datos precargados) -->
+            <div id="ccBorrador" class="card mb-3 border-warning" th:if="${borradorId != null}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h6 class="mb-2"><i class="fas fa-inbox me-1"></i>Borrador de compra <span id="ccBorradorNumero"></span></h6>
+                        <a th:href="@{/compras/borradores}" class="btn btn-sm btn-outline-secondary">Volver a borradores</a>
+                    </div>
+                    <div id="ccBorradorResumen" class="small"></div>
+                    <div id="ccBorradorMotivos" class="mt-2"></div>
+                    <div id="ccBorradorFoto" class="mt-2"></div>
+                </div>
+            </div>
+
+            <form id="formCompraContado" novalidate th:data-hoy="${hoy}" th:data-adjunto-max="${tamanoMaximoAdjunto}"
+                  th:data-borrador-id="${borradorId}" autocomplete="off">
                 <div class="card mb-3">
                     <div class="card-body">
                         <h6 class="mb-3">Proveedor</h6>
@@ -121,7 +135,7 @@
                     </div>
                 </div>
 
-                <div class="card mb-3">
+                <div class="card mb-3" th:if="${borradorId == null}">
                     <div class="card-body">
                         <h6 class="mb-3">Adjunto del comprobante (opcional)</h6>
                         <input type="file" class="form-control" id="ccAdjunto" accept=".xml,.pdf,.jpg,.jpeg,.png">
@@ -132,7 +146,7 @@
                 <div id="ccMensajes" class="mb-2"></div>
                 <div id="ccConfirmacion" class="mb-2" role="status"></div>
                 <button type="submit" class="btn btn-primary" id="ccBtnRegistrar">
-                    <i class="fas fa-check me-1"></i>Registrar compra de contado
+                    <i class="fas fa-check me-1"></i><span th:text="${borradorId != null} ? 'Confirmar borrador como compra de contado' : 'Registrar compra de contado'">Registrar compra de contado</span>
                 </button>
             </form>
         </div>

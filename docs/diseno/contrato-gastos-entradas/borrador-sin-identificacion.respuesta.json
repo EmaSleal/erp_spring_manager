@@ -1,0 +1,10 @@
+{
+  "status": 201,
+  "cuerpo": {
+    "estado": "BORRADOR",
+    "id": "*",
+    "motivos": [
+      "SIN_IDENTIFICACION"
+    ]
+  }
+}

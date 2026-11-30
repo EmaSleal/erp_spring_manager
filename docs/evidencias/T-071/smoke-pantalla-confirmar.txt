@@ -1,0 +1,19 @@
+panel: Proveedor recibido: Pulpería sin cédula (sin identificación)
+Recibido: 2026-11-20 14:32
+Clave: — · Consecutivo: 00100001010000000102
+Subtotal 69103.15 · Descuento 0 · IVA 6691.03 · Total 75794.18 CRC
+motivos: SIN IDENTIFICACIÓN DEL PROVEEDOR
+foto: 200
+consecutivo precargado: 00100001010000000102
+fecha precargada: 2026-11-20
+lineas: 2
+resultado búsqueda: Distribuidora Ejemplo S.A. · 3101234567 · Sin verificar (use «Verificar régimen» en el proveedor)
+proveedor elegido: Distribuidora Ejemplo S.A.
+Cédula 3101234567
+SIN VERIFICAR (USE «VERIFICAR RÉGIMEN» EN EL PROVEEDOR)
+mensajes: El borrador está CONFIRMADO y ya no se modifica (CPP-2026-00002)
+confirmación: Compra de contado registrada: CPP-2026-00002
+Pago PP-2026-00002 por el total
+Comprobante adjunto guardado
+estado del borrador en pantalla: #1 · CONFIRMADO
+botón deshabilitado: true

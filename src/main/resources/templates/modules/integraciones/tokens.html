@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      lang="es">
+<head th:replace="~{shared/layout :: head}">
+    <title>Tokens de integración</title>
+</head>
+<body>
+
+    <div th:replace="~{shared/components/navbar :: navbar}"></div>
+    <div th:replace="~{shared/components/sidebar :: sidebar}"></div>
+
+    <main class="main-content">
+        <div class="container-fluid py-4">
+            <div class="page-header mb-4">
+                <div th:replace="~{shared/fragments/page-header :: pageHeaderContent('fas fa-plug', 'text-primary', 'Administración', 'Tokens de integración', 'Token de máquina del bot gastos_entradas (solo se guarda su hash)')}"></div>
+            </div>
+
+            <!-- T-071 (ADR-077 §3, ADR-086): el token se muestra una sola vez; todo se pinta con textContent -->
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="mb-3">Generar token</h6>
+                    <form id="formToken" class="row g-2 align-items-end" novalidate autocomplete="off">
+                        <div class="col-md-5">
+                            <label class="form-label" for="tiNombre">Nombre</label>
+                            <input type="text" class="form-control" id="tiNombre" maxlength="100" placeholder="gastos_entradas producción">
+                        </div>
+                        <div class="col-md-auto">
+                            <button type="submit" class="btn btn-primary" id="tiBtnGenerar"><i class="fas fa-key me-1"></i>Generar</button>
+                        </div>
+                    </form>
+                    <div id="tiMensajes" class="mt-2"></div>
+                    <div id="tiTokenNuevo" class="mt-2" style="display: none;">
+                        <div class="alert alert-warning py-2 mb-2 small">Cópielo ahora en ERP_GASTOS_TOKEN del bot: no se vuelve a mostrar.</div>
+                        <div class="input-group">
+                            <input type="text" class="form-control font-monospace" id="tiTokenValor" readonly>
+                            <button type="button" class="btn btn-outline-secondary" id="tiBtnCopiar">Copiar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="mb-3">Tokens</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr><th>Nombre</th><th>Estado</th><th>Creado</th><th>Último uso</th><th></th></tr>
+                            </thead>
+                            <tbody id="tiLista"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <th:block th:replace="~{shared/layout :: scripts}"></th:block>
+    <script th:src="@{/modules/integraciones/js/tokens.js}"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "origen_id": "CONTRATO-REGISTRADA-1",
+  "recibido_en": "2026-11-20T14:32:10-06:00",
+  "comprobante": {
+    "clave": "50620112600310123456700100001010000000101100000001",
+    "consecutivo": "00100001010000000101",
+    "fecha": "2026-11-20",
+    "moneda": "CRC"
+  },
+  "proveedor": {
+    "identificacion": "3101234567",
+    "nombre": "Distribuidora Ejemplo S.A."
+  },
+  "totales": {
+    "subtotal": "69103.15",
+    "descuento": "0.00",
+    "iva": "6691.03",
+    "total": "75794.18"
+  },
+  "lineas": [
+    {
+      "descripcion": "Azúcar 2 kg",
+      "tarifa_codigo": "08",
+      "base": "50000.00",
+      "iva": "6500.00",
+      "total": "56500.00"
+    },
+    {
+      "descripcion": "Arroz 99 %",
+      "tarifa_codigo": "02",
+      "base": "19103.15",
+      "iva": "191.03",
+      "total": "19294.18"
+    }
+  ],
+  "lectura": {
+    "modelo": "gpt-4.1-mini",
+    "suma_verificada": true,
+    "lineas_verificadas": true,
+    "identificacion_desde_clave": true
+  }
+}

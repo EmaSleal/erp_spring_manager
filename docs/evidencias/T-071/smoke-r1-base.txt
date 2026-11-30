@@ -1,0 +1,12 @@
+id	estado	motivos	observacion	fecha_comprobante
+1	PENDIENTE	SIN_IDENTIFICACION	NULL	2026-11-20
+2	PENDIENTE	REGLA_ERP	La fecha de emisión del comprobante no puede ser futura	2099-11-20
+origen_externo_id	estado	cuenta_por_pagar_id	borrador_compra_id
+CONTRATO-REGISTRADA-1	REGISTRADA	1	NULL
+CONTRATO-SIN-IDENTIFICACION-1	BORRADOR	NULL	1
+CONTRATO-REGLA-ERP-1	BORRADOR	NULL	2
+id	numero	estado
+1	CPP-2026-00001	PAGADA
+version	success
+68	1
+69	1

@@ -33,9 +33,15 @@ public class AdjuntoComprobanteService {
     public static final String MSG_NO_GUARDADO = "No se pudo guardar el adjunto del comprobante";
 
     static final String SUBDIRECTORIO = "cxp";
+    /** Fotos de los borradores de compra del bot gastos_entradas (T-071). */
+    static final String SUBDIRECTORIO_BORRADORES = "borradores-compra";
     private static final int MAX_NOMBRE_ORIGINAL = 255;
     private static final Map<String, String> TIPOS = Map.of(
         "xml", "application/xml", "pdf", "application/pdf", "jpg", "image/jpeg", "jpeg", "image/jpeg", "png", "image/png");
+    /** Tipos que se sirven en la descarga: los del formulario más WebP, que solo entra por el bot (T-071). */
+    private static final Map<String, String> TIPOS_DESCARGA = Map.of(
+        "xml", "application/xml", "pdf", "application/pdf", "jpg", "image/jpeg", "jpeg", "image/jpeg", "png", "image/png",
+        "webp", "image/webp");
 
     /** Archivo a servir con el nombre original (solo para el encabezado de descarga) y el tipo derivado de la extensión. */
     public record Descarga(Path archivo, String nombreOriginal, String tipo) {
@@ -86,13 +92,22 @@ public class AdjuntoComprobanteService {
      * Si la escritura falla no deja un archivo a medias y lanza IllegalStateException.
      */
     public String guardar(Long cuentaPorPagarId, AdjuntoComprobante adjunto) {
-        String relativa = SUBDIRECTORIO + "/" + cuentaPorPagarId + "/" + UUID.randomUUID() + "." + adjunto.extension();
+        return escribir(SUBDIRECTORIO, cuentaPorPagarId, adjunto);
+    }
+
+    /** Como {@link #guardar} pero para la foto de un borrador de compra: {@code borradores-compra/<id>/<UUID>.<ext>}. */
+    public String guardarBorrador(Long borradorId, AdjuntoComprobante adjunto) {
+        return escribir(SUBDIRECTORIO_BORRADORES, borradorId, adjunto);
+    }
+
+    private String escribir(String subdirectorio, Long id, AdjuntoComprobante adjunto) {
+        String relativa = subdirectorio + "/" + id + "/" + UUID.randomUUID() + "." + adjunto.extension();
         Path destino = base.resolve(relativa).normalize();
         try {
             Files.createDirectories(destino.getParent());
             Files.write(destino, adjunto.contenido(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (IOException e) {
-            log.error("No se pudo guardar el adjunto de la CxP {}: {}", cuentaPorPagarId, e.getMessage());
+            log.error("No se pudo guardar el adjunto {} {}: {}", subdirectorio, id, e.getMessage());
             borrarSilencioso(destino);
             throw new IllegalStateException(MSG_NO_GUARDADO, e);
         }
@@ -101,10 +116,38 @@ public class AdjuntoComprobanteService {
 
     /** Borra un archivo guardado (reversión de la transacción); nunca lanza. */
     public void eliminar(String rutaRelativa) {
-        Path p = resolverSeguro(rutaRelativa);
+        Path p = resolverSeguro(rutaRelativa, SUBDIRECTORIO);
+        if (p == null) {
+            p = resolverSeguro(rutaRelativa, SUBDIRECTORIO_BORRADORES);
+        }
         if (p != null) {
             borrarSilencioso(p);
         }
+    }
+
+    /**
+     * Foto guardada de un borrador (ruta salida de la base, nunca de la petición): archivo dentro de uploads/borradores-compra,
+     * existente y de un tipo servible; vacío en cualquier otro caso.
+     */
+    public Optional<Descarga> cargarBorrador(String rutaRelativa, String nombreOriginal) {
+        Path archivo = resolverSeguro(rutaRelativa, SUBDIRECTORIO_BORRADORES);
+        String tipo = archivo == null ? null : TIPOS_DESCARGA.get(extensionDe(archivo.getFileName().toString()));
+        if (archivo == null || tipo == null || !Files.isRegularFile(archivo)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Descarga(archivo, nombreOriginal != null ? nombreOriginal : archivo.getFileName().toString(), tipo));
+    }
+
+    /** Contenido de la foto de un borrador como adjunto listo para guardarse junto a la CxP al confirmarlo; vacío si no hay. */
+    public Optional<AdjuntoComprobante> leerBorrador(String rutaRelativa, String nombreOriginal) {
+        return cargarBorrador(rutaRelativa, nombreOriginal).map(d -> {
+            try {
+                String ext = extensionDe(d.archivo().getFileName().toString());
+                return new AdjuntoComprobante(Files.readAllBytes(d.archivo()), d.nombreOriginal(), ext, d.tipo());
+            } catch (IOException e) {
+                throw new IllegalStateException(MSG_NO_GUARDADO, e);
+            }
+        });
     }
 
     /** Adjunto de la CxP, si lo tiene y su ruta guardada está dentro de uploads/cxp y existe; vacío en cualquier otro caso. */
@@ -113,8 +156,8 @@ public class AdjuntoComprobanteService {
         if (cuenta.isEmpty() || cuenta.get().getAdjuntoRuta() == null) {
             return Optional.empty();
         }
-        Path archivo = resolverSeguro(cuenta.get().getAdjuntoRuta());
-        String tipo = archivo == null ? null : TIPOS.get(extensionDe(archivo.getFileName().toString()));
+        Path archivo = resolverSeguro(cuenta.get().getAdjuntoRuta(), SUBDIRECTORIO);
+        String tipo = archivo == null ? null : TIPOS_DESCARGA.get(extensionDe(archivo.getFileName().toString()));
         if (archivo == null || tipo == null || !Files.isRegularFile(archivo)) {
             return Optional.empty();
         }
@@ -123,13 +166,13 @@ public class AdjuntoComprobanteService {
         return Optional.of(new Descarga(archivo, nombre, tipo));
     }
 
-    private Path resolverSeguro(String rutaRelativa) {
+    private Path resolverSeguro(String rutaRelativa, String subdirectorio) {
         if (rutaRelativa == null || rutaRelativa.isBlank()) {
             return null;
         }
         try {
             Path p = base.resolve(rutaRelativa).normalize();
-            return p.startsWith(base.resolve(SUBDIRECTORIO)) ? p : null;
+            return p.startsWith(base.resolve(subdirectorio)) ? p : null;
         } catch (RuntimeException e) {
             return null;
         }
@@ -152,7 +195,7 @@ public class AdjuntoComprobanteService {
     }
 
     /** Solo el nombre base, sin caracteres de control ni separadores de ruta; se usa para mostrar y nombrar la descarga. */
-    private static String nombreSeguro(String original) {
+    public static String nombreSeguro(String original) {
         String n = original.substring(Math.max(original.lastIndexOf('/'), original.lastIndexOf('\\')) + 1)
             .replaceAll("\\p{Cntrl}", "").trim();
         return n.length() > MAX_NOMBRE_ORIGINAL ? n.substring(n.length() - MAX_NOMBRE_ORIGINAL) : n;

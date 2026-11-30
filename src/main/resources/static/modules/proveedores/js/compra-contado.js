@@ -20,6 +20,20 @@
     var EXTENSIONES_ADJUNTO = ['xml', 'pdf', 'jpg', 'jpeg', 'png'];
     var TAMANO_MAXIMO_ADJUNTO = 5 * 1024 * 1024;
     var URL_COMPRA = '/api/compras/contado';
+    var CODIGO_TARIFA_GENERAL = '08';
+    /** Motivos del contrato gastos_entradas v1 (T-071) con su texto para la pantalla. */
+    var ETIQUETAS_MOTIVO = {
+        SIN_IDENTIFICACION: 'Sin identificación del proveedor',
+        PROVEEDOR_NO_ENCONTRADO: 'Proveedor no encontrado (ni en Hacienda)',
+        SIN_FECHA: 'Sin fecha del comprobante',
+        SIN_COMPROBANTE: 'Sin clave ni consecutivo',
+        SIN_LINEAS: 'Sin líneas',
+        LINEA_SIN_TARIFA: 'Línea sin tarifa de IVA',
+        SUMA_NO_CUADRA: 'Las sumas no cuadran',
+        CLAVE_NO_COINCIDE: 'La clave no coincide con la cédula o la fecha',
+        PERIODO_CERRADO: 'La fecha cae en un período cerrado',
+        REGLA_ERP: 'Una regla del ERP la rechazó (ver observación)'
+    };
     var ETIQUETAS_REGIMEN = {
         GENERAL: 'Régimen general',
         SIMPLIFICADO: 'Régimen simplificado',
@@ -151,6 +165,38 @@
         return { errores: errores, advertencias: r.advertencias };
     }
 
+    /** URL de confirmación de un borrador del bot (T-071). */
+    function urlConfirmarBorrador(id) {
+        return '/api/compras/borradores/' + encodeURIComponent(id) + '/confirmar';
+    }
+
+    /**
+     * Estado del formulario precargado con un borrador del bot (T-071): proveedor si el ERP lo encontró, consecutivo (o el de la
+     * clave), clave, fecha (o hoy) y las líneas recibidas con la cuenta 5.3.01.001; una línea sin tarifa queda con la tarifa
+     * general para que el usuario la revise. Sin líneas, una línea vacía.
+     */
+    function estadoDesdeBorrador(borrador, hoy, cuentas, regla) {
+        var e = estadoInicial(hoy, cuentas, regla);
+        var b = borrador || {};
+        var p = b.proveedor;
+        e.proveedor = p ? { id: p.id, nombre: p.nombre, cedula: p.cedula, regimenHacienda: p.regimenHacienda } : null;
+        var clave = esVacio(b.claveComprobante) ? '' : String(b.claveComprobante);
+        e.numero = !esVacio(b.consecutivo) ? String(b.consecutivo) : (clave.length === 50 ? clave.substring(21, 41) : '');
+        e.clave = clave;
+        e.fecha = esVacio(b.fechaComprobante) ? (hoy || '') : String(b.fechaComprobante);
+        if (b.lineas && b.lineas.length) {
+            e.lineas = b.lineas.map(function (l) {
+                var n = nuevaLinea(regla, cuentas);
+                n.descripcion = esVacio(l.descripcion) ? '' : String(l.descripcion);
+                n.codigoTarifa = esVacio(l.tarifaCodigo) ? CODIGO_TARIFA_GENERAL : String(l.tarifaCodigo);
+                n.base = esVacio(l.base) ? '' : String(l.base);
+                n.iva = esVacio(l.iva) ? '' : String(l.iva);
+                return n;
+            });
+        }
+        return e;
+    }
+
     /** Parte JSON «datos» del envío (CompraContadoDTO). En EFECTIVO el origen es la caja general: no hay cuenta bancaria. */
     function armarDatos(estado) {
         var base = lineas().armarPeticion({
@@ -188,7 +234,7 @@
 
     /**
      * Valida y envía. fetchFn(url, opciones) devuelve una promesa de { ok, status, json() } (fetch con el CSRF ya puesto).
-     * opc: { regla, hoy, adjunto, archivo, maxAdjunto, FormData, Blob }.
+     * opc: { regla, hoy, adjunto, archivo, maxAdjunto, FormData, Blob, url } (url: confirmar un borrador, T-071).
      * Resuelve { ok, status, errores, mensaje, resultado, advertencias }; nunca rechaza.
      */
     function registrar(fetchFn, estado, opc) {
@@ -198,7 +244,7 @@
         }
         var cuerpo = armarEnvio(armarDatos(estado), opc.archivo, opc.FormData, opc.Blob);
         return Promise.resolve().then(function () {
-            return fetchFn(URL_COMPRA, { method: 'POST', body: cuerpo });
+            return fetchFn(opc.url || URL_COMPRA, { method: 'POST', body: cuerpo });
         }).then(function (resp) {
             return leer(resp).then(function (json) {
                 if (resp.ok) {
@@ -287,6 +333,42 @@
         });
     }
 
+    function etiquetaMotivo(codigo) {
+        return ETIQUETAS_MOTIVO[codigo] || String(codigo || '');
+    }
+
+    /**
+     * Encabezado del borrador (T-071): lo que envió el bot (proveedor, comprobante, totales), los motivos, la observación del ERP y
+     * la foto, servida por el ERP desde la ruta guardada (no desde datos del cliente).
+     */
+    function renderBorrador(doc, cont, b) {
+        limpiar(cont.numero);
+        limpiar(cont.resumen);
+        limpiar(cont.motivos);
+        limpiar(cont.foto);
+        cont.numero.textContent = '#' + b.id + ' · ' + b.estado;
+        var filas = [
+            'Proveedor recibido: ' + b.nombreProveedor + (b.identificacion ? ' (' + b.identificacion + ')' : ' (sin identificación)'),
+            'Recibido: ' + String(b.recibidoEn || '').replace('T', ' ').substring(0, 16),
+            'Clave: ' + (b.claveComprobante || '—') + ' · Consecutivo: ' + (b.consecutivo || '—'),
+            'Subtotal ' + b.subtotal + ' · Descuento ' + b.descuento + ' · IVA ' + b.iva + ' · Total ' + b.total + ' ' + (b.moneda || 'CRC')
+        ];
+        filas.forEach(function (t) { cont.resumen.appendChild(el(doc, 'div', null, t)); });
+        (b.motivos || []).forEach(function (m) {
+            cont.motivos.appendChild(el(doc, 'span', 'badge bg-warning text-dark me-1', etiquetaMotivo(m)));
+        });
+        if (b.observacion) cont.motivos.appendChild(el(doc, 'div', 'small text-danger mt-1', b.observacion));
+        if (b.tieneFoto) {
+            var img = el(doc, 'img', 'img-fluid border rounded');
+            img.setAttribute('src', '/api/compras/borradores/' + encodeURIComponent(b.id) + '/foto');
+            img.setAttribute('alt', 'Foto de la factura');
+            img.setAttribute('style', 'max-height: 32rem;');
+            cont.foto.appendChild(img);
+        } else {
+            cont.foto.appendChild(el(doc, 'div', 'small text-muted', 'Sin foto'));
+        }
+    }
+
     function renderErrores(doc, contenedor, errores) {
         limpiar(contenedor);
         (errores || []).forEach(function (m) {
@@ -346,6 +428,11 @@
         buscarProveedores: buscarProveedores,
         crearProveedor: crearProveedor,
         etiquetaRegimen: etiquetaRegimen,
+        ETIQUETAS_MOTIVO: ETIQUETAS_MOTIVO,
+        urlConfirmarBorrador: urlConfirmarBorrador,
+        estadoDesdeBorrador: estadoDesdeBorrador,
+        etiquetaMotivo: etiquetaMotivo,
+        renderBorrador: renderBorrador,
         renderConfirmacion: renderConfirmacion,
         renderErrores: renderErrores,
         renderProveedores: renderProveedores,

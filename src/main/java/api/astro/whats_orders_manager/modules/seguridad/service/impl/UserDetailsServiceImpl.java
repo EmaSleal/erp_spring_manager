@@ -39,6 +39,11 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             throw new UsernameNotFoundException("Usuario inactivo: " + usernameOrEmail);
         }
 
+        // T-071: el usuario técnico de una integración no inicia sesión web (formulario, /api/auth/login ni remember-me)
+        if (usuario.esTecnico()) {
+            throw new UsernameNotFoundException("Usuario no habilitado para iniciar sesión");
+        }
+
         boolean bloqueado = usuario.getBloqueado() != null && usuario.getBloqueado();
 
         if (!bloqueado) {

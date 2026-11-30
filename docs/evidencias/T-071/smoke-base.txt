@@ -1,0 +1,13 @@
+id	numero	estado	adjunto_ruta	adjunto_tipo
+1	CPP-2026-00001	PAGADA	cxp/1/0daab67e-fbf9-49b6-9408-0d7df2d6b3fa.jpg	image/jpeg
+2	CPP-2026-00002	PAGADA	cxp/2/491d0209-d9f6-4891-99da-d5b8ba03d97a.jpg	image/jpeg
+id	estado	motivos	cuenta_por_pagar_id
+1	CONFIRMADO	SIN_IDENTIFICACION	2
+origen_externo_id	estado	cuenta_por_pagar_id	borrador_compra_id
+CONTRATO-REGISTRADA-1	REGISTRADA	1	NULL
+CONTRATO-SIN-IDENTIFICACION-1	BORRADOR	NULL	1
+nombre	largo_hash	activo	usado
+smoke T-071	64	1	1
+version	success
+68	1
+69	1

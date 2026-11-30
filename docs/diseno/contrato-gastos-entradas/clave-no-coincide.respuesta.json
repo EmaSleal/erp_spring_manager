@@ -1,0 +1,10 @@
+{
+  "status": 201,
+  "cuerpo": {
+    "estado": "BORRADOR",
+    "id": "*",
+    "motivos": [
+      "CLAVE_NO_COINCIDE"
+    ]
+  }
+}

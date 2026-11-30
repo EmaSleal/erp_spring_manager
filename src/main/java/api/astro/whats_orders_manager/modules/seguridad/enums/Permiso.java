@@ -130,6 +130,8 @@ public enum Permiso {
     CUENTA_PAGAR_CREAR("Crear cuentas por pagar", "Registrar cuentas por pagar a proveedores"),
     CUENTA_PAGAR_REGISTRAR_PAGO("Registrar pago a proveedor", "Registrar pagos de cuentas por pagar"),
     CUENTA_PAGAR_ANULAR("Anular cuentas por pagar", "Anular cuentas por pagar sin pagos activos (operación crítica)"),
+    CUENTA_PAGAR_BORRADORES_GESTIONAR("Gestionar borradores de compra", "Ver, completar, confirmar y descartar los borradores de compra que envía el bot gastos_entradas"),
+    INTEGRACION_GASTOS_COMPRAS_CREAR("Integración gastos_entradas: crear compras", "Único permiso del usuario técnico del bot gastos_entradas: enviar compras a /api/integraciones/gastos/compras"),
     REGIMEN_TRIBUTARIO_GESTIONAR("Gestionar el régimen tributario", "Agregar, corregir y borrar tramos futuros del régimen tributario con vigencia (operación crítica)"),
     REGIMEN_PARAMETROS_RTS_GESTIONAR("Gestionar los parámetros del D-105", "Crear, corregir y borrar tramos futuros de parámetros del D-105 (factores, cuentas de compra y base) (operación crítica)"),
     REGIMEN_TOPE_COMPRAS_GESTIONAR("Gestionar el tope de compras del RTS", "Registrar y corregir por año el salario base, el multiplicador y los umbrales del tope de compras del régimen simplificado (operación crítica)"),
@@ -211,6 +213,7 @@ public enum Permiso {
         if (name.startsWith("SISTEMA_")) return "Sistema";
         if (name.startsWith("RRHH_")) return "Recursos Humanos";
         if (name.startsWith("NOMINA_")) return "Nomina";
+        if (name.startsWith("INTEGRACION_")) return "Integraciones";
         return "Otros";
     }
     
