@@ -166,6 +166,7 @@ class CierreAnualTest {
     @DisplayName("Criterio 2c: falla si el año anterior tuvo asientos y no tiene cierre anual VIGENTE")
     void cerrar_anioAnteriorSinCierreVigente_fallaConMensajeEspecifico() {
         stubSaldos2026("-100000.00", "30000.00");
+        when(cierreRepository.existsByAnioAndEstado(2026, EstadoCierreAnual.VIGENTE)).thenReturn(false);
         when(asientoRepository.countByFechaBetweenAndCierreAnualIdIsNull(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31)))
             .thenReturn(5L);
         when(cierreRepository.existsByAnioAndEstado(2025, EstadoCierreAnual.VIGENTE)).thenReturn(false);

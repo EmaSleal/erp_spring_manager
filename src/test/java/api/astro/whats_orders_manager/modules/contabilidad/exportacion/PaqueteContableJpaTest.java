@@ -388,9 +388,14 @@ class PaqueteContableJpaTest {
 
     private CierreAnualService crearCierreAnualService() {
         Clock reloj2027 = Clock.fixed(LocalDate.of(2027, 1, 15).atStartOfDay(HoraFiscal.ZONA).toInstant(), HoraFiscal.ZONA);
+        NumeracionDocumentos numeracion = NumeracionDocumentos.enMemoria();
+        for (int i = 0; i < 20; i++) {
+            numeracion.asiento(LocalDate.of(2026, 1, 1));
+            numeracion.asiento(LocalDate.of(2027, 1, 1));
+        }
         return new CierreAnualService(cierreAnualRepository, periodoRepository, asientoRepository, detalleRepository,
             cuentaRepository, parametroContableRepository, new ValidadorPeriodoAsiento(periodoRepository),
-            NumeracionDocumentos.enMemoria(), actividadService, reloj2027);
+            numeracion, actividadService, reloj2027);
     }
 
     private CuentaContable[] prepararCuentasYMesesParaCierre2026() {
