@@ -23,8 +23,11 @@ public class ClockConfig {
 
     private static final Logger log = LoggerFactory.getLogger(ClockConfig.class);
 
+    @Value("${app.clock.fixed:}")
+    private String fechaFija;
+
     @Bean
-    public Clock clock(@Value("${app.clock.fixed:}") String fechaFija) {
+    public Clock clock() {
         if (fechaFija != null && !fechaFija.isBlank()) {
             LocalDateTime dt = LocalDateTime.parse(fechaFija.trim());
             log.warn("Reloj fijo de aplicación activo (app.clock.fixed): {} ({})", dt, HoraFiscal.ZONA);
