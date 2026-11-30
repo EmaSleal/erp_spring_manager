@@ -210,24 +210,23 @@ public class CalculoContableService {
      */
     public List<SaldoCuenta> generarBalanceComprobacion(LocalDate fechaInicio, LocalDate fechaFin) {
         log.info("Generando balance de comprobación entre {} y {}", fechaInicio, fechaFin);
-        
-        List<Object[]> resultados = detalleRepository.obtenerBalanceComprobacion(fechaInicio, fechaFin);
+        return armarSaldosComprobacion(detalleRepository.obtenerBalanceComprobacion(fechaInicio, fechaFin));
+    }
+
+    /** Balance de comprobación excluyendo asientos con {@code cierre_anual_id} (ADR-083 §2: foto mensual y control ER). */
+    public List<SaldoCuenta> generarBalanceComprobacionSinCierreAnual(LocalDate fechaInicio, LocalDate fechaFin) {
+        return armarSaldosComprobacion(detalleRepository.obtenerBalanceComprobacionSinCierreAnual(fechaInicio, fechaFin));
+    }
+
+    private List<SaldoCuenta> armarSaldosComprobacion(List<Object[]> resultados) {
         List<SaldoCuenta> saldos = new ArrayList<>();
-        
         for (Object[] resultado : resultados) {
-            Long cuentaId = (Long) resultado[0];
-            BigDecimal totalDebe = (BigDecimal) resultado[1];
-            BigDecimal totalHaber = (BigDecimal) resultado[2];
-            
-            CuentaContable cuenta = cuentaRepository.findById(cuentaId).orElse(null);
+            CuentaContable cuenta = cuentaRepository.findById((Long) resultado[0]).orElse(null);
             if (cuenta != null) {
-                saldos.add(new SaldoCuenta(cuenta, totalDebe, totalHaber));
+                saldos.add(new SaldoCuenta(cuenta, (BigDecimal) resultado[1], (BigDecimal) resultado[2]));
             }
         }
-        
-        // Ordenar por código de cuenta
         saldos.sort(Comparator.comparing(s -> s.getCuenta().getCodigo()));
-        
         return saldos;
     }
     
@@ -334,31 +333,31 @@ public class CalculoContableService {
      * @return Utilidad (ingresos - egresos)
      */
     public BigDecimal calcularUtilidadDelEjercicio(LocalDate fechaInicio, LocalDate fechaFin) {
-        log.debug("Calculando utilidad entre {} y {}", fechaInicio, fechaFin);
-        
-        // Total ingresos (naturaleza acreedora: haber - debe = -(debe - haber))
-        List<CuentaContable> cuentasIngreso = cuentaRepository.findByTipo(TipoCuenta.INGRESO);
-        BigDecimal totalIngresos = cuentasIngreso.stream()
-            .map(c -> {
-                BigDecimal saldo = detalleRepository.calcularSaldoCuentaPeriodo(
-                    c.getIdCuenta(), fechaInicio, fechaFin
-                );
-                return saldo != null ? saldo.negate() : BigDecimal.ZERO;
-            })
+        return calcularUtilidad(fechaInicio, fechaFin, false);
+    }
+
+    /** Utilidad operativa excluyendo asientos de cierre anual (ADR-083 §2: panel de estadísticas). */
+    public BigDecimal calcularUtilidadOperativa(LocalDate fechaInicio, LocalDate fechaFin) {
+        return calcularUtilidad(fechaInicio, fechaFin, true);
+    }
+
+    private BigDecimal calcularUtilidad(LocalDate fechaInicio, LocalDate fechaFin, boolean excluirCierreAnual) {
+        log.debug("Calculando utilidad entre {} y {} (excluirCierreAnual={})", fechaInicio, fechaFin, excluirCierreAnual);
+        BigDecimal totalIngresos = cuentaRepository.findByTipo(TipoCuenta.INGRESO).stream()
+            .map(c -> saldoPeriodo(c.getIdCuenta(), fechaInicio, fechaFin, excluirCierreAnual))
+            .map(BigDecimal::negate)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        
-        // Total egresos
-        List<CuentaContable> cuentasEgreso = cuentaRepository.findByTipo(TipoCuenta.EGRESO);
-        BigDecimal totalEgresos = cuentasEgreso.stream()
-            .map(c -> {
-                BigDecimal saldo = detalleRepository.calcularSaldoCuentaPeriodo(
-                    c.getIdCuenta(), fechaInicio, fechaFin
-                );
-                return saldo != null ? saldo : BigDecimal.ZERO;
-            })
+        BigDecimal totalEgresos = cuentaRepository.findByTipo(TipoCuenta.EGRESO).stream()
+            .map(c -> saldoPeriodo(c.getIdCuenta(), fechaInicio, fechaFin, excluirCierreAnual))
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        
         return totalIngresos.subtract(totalEgresos);
+    }
+
+    private BigDecimal saldoPeriodo(Long cuentaId, LocalDate fechaInicio, LocalDate fechaFin, boolean excluirCierreAnual) {
+        BigDecimal saldo = excluirCierreAnual
+            ? detalleRepository.calcularSaldoCuentaPeriodoSinCierreAnual(cuentaId, fechaInicio, fechaFin)
+            : detalleRepository.calcularSaldoCuentaPeriodo(cuentaId, fechaInicio, fechaFin);
+        return saldo != null ? saldo : BigDecimal.ZERO;
     }
     
     /**
@@ -400,10 +399,10 @@ public class CalculoContableService {
         
         return cuentas.stream()
             .map(cuenta -> {
-                BigDecimal debe = detalleRepository.calcularTotalDebitosCuenta(
+                BigDecimal debe = detalleRepository.calcularTotalDebitosCuentaSinCierreAnual(
                     cuenta.getIdCuenta(), fechaInicio, fechaFin
                 );
-                BigDecimal haber = detalleRepository.calcularTotalCreditosCuenta(
+                BigDecimal haber = detalleRepository.calcularTotalCreditosCuentaSinCierreAnual(
                     cuenta.getIdCuenta(), fechaInicio, fechaFin
                 );
                 return SaldoCuenta.porNaturalezaDeSeccion(cuenta, debe, haber);
@@ -434,9 +433,9 @@ public class CalculoContableService {
         Long movimientosMes = (long) detalleRepository.findCuentasConMovimientos(inicioMes, hoy).size();
         stats.put("cuentasConMovimientosMes", movimientosMes);
         
-        // Utilidades
-        BigDecimal utilidadMes = calcularUtilidadDelEjercicio(inicioMes, hoy);
-        BigDecimal utilidadAnio = calcularUtilidadDelEjercicio(inicioAnio, hoy);
+        // Utilidades operativas (excluyen asientos con cierre_anual_id; ADR-083 §2)
+        BigDecimal utilidadMes = calcularUtilidadOperativa(inicioMes, hoy);
+        BigDecimal utilidadAnio = calcularUtilidadOperativa(inicioAnio, hoy);
         stats.put("utilidadMes", utilidadMes);
         stats.put("utilidadAnio", utilidadAnio);
         

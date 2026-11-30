@@ -1,6 +1,8 @@
 package api.astro.whats_orders_manager.modules.contabilidad.periodo.service;
 
 import api.astro.whats_orders_manager.modules.contabilidad.enums.EstadoAsiento;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.enums.EstadoCierreAnual;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.repository.CierreAnualRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.dto.PeriodoFotoDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.dto.PeriodoHistorialDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.dto.PeriodoMensualDTO;
@@ -23,8 +25,8 @@ import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContab
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.repository.UsuarioRepository;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +46,6 @@ import java.util.Optional;
  * cierre con foto de totales e historial inmutable, y reapertura con motivo (ADR-079).
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
 public class PeriodoContableService {
@@ -63,6 +64,49 @@ public class PeriodoContableService {
     private final UsuarioRepository usuarioRepository;
     private final UsuarioActividadService actividadService;
     private final Clock clock;
+    private final CierreAnualRepository cierreAnualRepository;
+
+    @Autowired
+    public PeriodoContableService(
+            PeriodoContableRepository periodoRepository,
+            PeriodoContableFotoRepository fotoRepository,
+            PeriodoContableHistorialRepository historialRepository,
+            AsientoContableRepository asientoRepository,
+            DetalleAsientoRepository detalleRepository,
+            CalculoContableService calculoContableService,
+            List<PrevalidacionCierre> prevalidaciones,
+            UsuarioRepository usuarioRepository,
+            UsuarioActividadService actividadService,
+            Clock clock,
+            CierreAnualRepository cierreAnualRepository) {
+        this.periodoRepository = periodoRepository;
+        this.fotoRepository = fotoRepository;
+        this.historialRepository = historialRepository;
+        this.asientoRepository = asientoRepository;
+        this.detalleRepository = detalleRepository;
+        this.calculoContableService = calculoContableService;
+        this.prevalidaciones = prevalidaciones;
+        this.usuarioRepository = usuarioRepository;
+        this.actividadService = actividadService;
+        this.clock = clock;
+        this.cierreAnualRepository = cierreAnualRepository;
+    }
+
+    /** Constructor de compatibilidad para pruebas unitarias previas a T-069. */
+    public PeriodoContableService(
+            PeriodoContableRepository periodoRepository,
+            PeriodoContableFotoRepository fotoRepository,
+            PeriodoContableHistorialRepository historialRepository,
+            AsientoContableRepository asientoRepository,
+            DetalleAsientoRepository detalleRepository,
+            CalculoContableService calculoContableService,
+            List<PrevalidacionCierre> prevalidaciones,
+            UsuarioRepository usuarioRepository,
+            UsuarioActividadService actividadService,
+            Clock clock) {
+        this(periodoRepository, fotoRepository, historialRepository, asientoRepository, detalleRepository,
+            calculoContableService, prevalidaciones, usuarioRepository, actividadService, clock, null);
+    }
 
     /** Lista los 12 meses de un año con su estado, totales y acciones habilitadas. */
     public List<PeriodoMensualDTO> listarAnio(int anio) {
@@ -81,7 +125,7 @@ public class PeriodoContableService {
             YearMonth ym = YearMonth.of(anio, mes);
             PeriodoContable entidad = porMes.get(mes);
             EstadoPeriodoContable estado = entidad != null ? entidad.getEstado() : EstadoPeriodoContable.ABIERTO;
-            long contabilizados = asientoRepository.countByEstadoAndFechaBetween(
+            long contabilizados = asientoRepository.countByEstadoAndFechaBetweenAndCierreAnualIdIsNull(
                 EstadoAsiento.CONTABILIZADO, ym.atDay(1), ym.atEndOfMonth());
             long borradores = asientoRepository.countByEstadoAndFechaBetween(
                 EstadoAsiento.BORRADOR, ym.atDay(1), ym.atEndOfMonth());
@@ -90,8 +134,9 @@ public class PeriodoContableService {
             boolean esUltimoCerrado = ultimoCerrado.isPresent()
                 && ultimoCerrado.get().getAnio() == anio
                 && ultimoCerrado.get().getMes() == mes;
+            boolean bloqueadoPorCierreAnual = mes == 12 && tieneCierreAnualVigente(anio);
             boolean puedeCerrar = estado == EstadoPeriodoContable.ABIERTO && ym.isBefore(mesActual);
-            boolean puedeReabrir = estado == EstadoPeriodoContable.CERRADO && esUltimoCerrado;
+            boolean puedeReabrir = estado == EstadoPeriodoContable.CERRADO && esUltimoCerrado && !bloqueadoPorCierreAnual;
 
             lista.add(new PeriodoMensualDTO(
                 entidad != null ? entidad.getId() : null,
@@ -115,7 +160,7 @@ public class PeriodoContableService {
         if (periodoRepository.existsByAnioAndMesAndEstado(anio, mes, EstadoPeriodoContable.CERRADO)) {
             bloqueantes.add("El periodo " + PeriodoContableCerradoException.formatearPeriodo(ym) + " ya está cerrado");
         }
-        long contabilizados = asientoRepository.countByEstadoAndFechaBetween(
+        long contabilizados = asientoRepository.countByEstadoAndFechaBetweenAndCierreAnualIdIsNull(
             EstadoAsiento.CONTABILIZADO, ym.atDay(1), ym.atEndOfMonth());
         TotalesMes totales = calcularTotalesContabilizados(ym);
         return new PrevalidacionCierreDTO(
@@ -145,9 +190,9 @@ public class PeriodoContableService {
             throw new PeriodoContableOperacionException(bloqueantes);
         }
 
-        long contabilizados = asientoRepository.countByEstadoAndFechaBetween(
+        long contabilizados = asientoRepository.countByEstadoAndFechaBetweenAndCierreAnualIdIsNull(
             EstadoAsiento.CONTABILIZADO, ym.atDay(1), ym.atEndOfMonth());
-        List<CalculoContableService.SaldoCuenta> balance = calculoContableService.generarBalanceComprobacion(
+        List<CalculoContableService.SaldoCuenta> balance = calculoContableService.generarBalanceComprobacionSinCierreAnual(
             ym.atDay(1), ym.atEndOfMonth());
 
         BigDecimal totalDebe = BigDecimal.ZERO;
@@ -242,6 +287,11 @@ public class PeriodoContableService {
             throw new PeriodoContableOperacionException("Solo se puede reabrir el último periodo cerrado ("
                 + PeriodoContableCerradoException.formatearPeriodo(ultimoCerrado.toYearMonth()) + ")");
         }
+        if (mes == 12 && tieneCierreAnualVigente(anio)) {
+            throw new PeriodoContableOperacionException(
+                "No se puede reabrir diciembre de " + anio + " mientras el cierre anual " + anio
+                    + " esté vigente. Revierta primero el cierre anual.");
+        }
 
         periodo.setEstado(EstadoPeriodoContable.ABIERTO);
         periodo.setReabiertoPor(usuarioId);
@@ -305,9 +355,14 @@ public class PeriodoContableService {
         return bloqueantes;
     }
 
+    private boolean tieneCierreAnualVigente(int anio) {
+        return cierreAnualRepository != null
+            && cierreAnualRepository.existsByAnioAndEstado(anio, EstadoCierreAnual.VIGENTE);
+    }
+
     private TotalesMes calcularTotalesContabilizados(YearMonth ym) {
         Object[] fila = PrevalidacionBalanceCuadrado.extraerFilaTotales(
-            detalleRepository.calcularTotalesPeriodo(ym.atDay(1), ym.atEndOfMonth()));
+            detalleRepository.calcularTotalesPeriodoSinCierreAnual(ym.atDay(1), ym.atEndOfMonth()));
         BigDecimal debe = PrevalidacionBalanceCuadrado.aBigDecimal(fila != null && fila.length > 0 ? fila[0] : null);
         BigDecimal haber = PrevalidacionBalanceCuadrado.aBigDecimal(fila != null && fila.length > 1 ? fila[1] : null);
         return new TotalesMes(debe, haber);

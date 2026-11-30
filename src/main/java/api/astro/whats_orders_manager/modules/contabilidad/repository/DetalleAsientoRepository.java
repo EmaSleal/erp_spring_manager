@@ -211,4 +211,43 @@ public interface DetalleAsientoRepository extends JpaRepository<DetalleAsiento, 
            "ORDER BY a.fecha, a.numero, d.idDetalle")
     List<DetalleAsiento> obtenerDiarioPeriodo(@Param("fechaInicio") LocalDate fechaInicio,
                                               @Param("fechaFin") LocalDate fechaFin);
+
+    // ==================== T-069 (ADR-083 §2): consultas excluyendo cierre_anual_id ====================
+
+    @Query("SELECT COALESCE(SUM(d.debe), 0) - COALESCE(SUM(d.haber), 0) " +
+           "FROM DetalleAsiento d WHERE d.cuenta.idCuenta = :cuentaId " +
+           "AND d.asiento.fecha BETWEEN :fechaInicio AND :fechaFin " +
+           "AND d.asiento.estado = 'CONTABILIZADO' AND d.asiento.cierreAnualId IS NULL")
+    BigDecimal calcularSaldoCuentaPeriodoSinCierreAnual(@Param("cuentaId") Long cuentaId,
+                                                        @Param("fechaInicio") LocalDate fechaInicio,
+                                                        @Param("fechaFin") LocalDate fechaFin);
+
+    @Query("SELECT COALESCE(SUM(d.debe), 0) FROM DetalleAsiento d " +
+           "WHERE d.cuenta.idCuenta = :cuentaId " +
+           "AND d.asiento.fecha BETWEEN :fechaInicio AND :fechaFin " +
+           "AND d.asiento.estado = 'CONTABILIZADO' AND d.asiento.cierreAnualId IS NULL")
+    BigDecimal calcularTotalDebitosCuentaSinCierreAnual(@Param("cuentaId") Long cuentaId,
+                                                        @Param("fechaInicio") LocalDate fechaInicio,
+                                                        @Param("fechaFin") LocalDate fechaFin);
+
+    @Query("SELECT COALESCE(SUM(d.haber), 0) FROM DetalleAsiento d " +
+           "WHERE d.cuenta.idCuenta = :cuentaId " +
+           "AND d.asiento.fecha BETWEEN :fechaInicio AND :fechaFin " +
+           "AND d.asiento.estado = 'CONTABILIZADO' AND d.asiento.cierreAnualId IS NULL")
+    BigDecimal calcularTotalCreditosCuentaSinCierreAnual(@Param("cuentaId") Long cuentaId,
+                                                         @Param("fechaInicio") LocalDate fechaInicio,
+                                                         @Param("fechaFin") LocalDate fechaFin);
+
+    @Query("SELECT d.cuenta.idCuenta, SUM(d.debe), SUM(d.haber) " +
+           "FROM DetalleAsiento d WHERE d.asiento.fecha BETWEEN :fechaInicio AND :fechaFin " +
+           "AND d.asiento.estado = 'CONTABILIZADO' AND d.asiento.cierreAnualId IS NULL " +
+           "GROUP BY d.cuenta.idCuenta ORDER BY d.cuenta.codigo")
+    List<Object[]> obtenerBalanceComprobacionSinCierreAnual(@Param("fechaInicio") LocalDate fechaInicio,
+                                                            @Param("fechaFin") LocalDate fechaFin);
+
+    @Query("SELECT SUM(d.debe), SUM(d.haber) FROM DetalleAsiento d " +
+           "WHERE d.asiento.fecha BETWEEN :fechaInicio AND :fechaFin " +
+           "AND d.asiento.estado = 'CONTABILIZADO' AND d.asiento.cierreAnualId IS NULL")
+    Object[] calcularTotalesPeriodoSinCierreAnual(@Param("fechaInicio") LocalDate fechaInicio,
+                                                  @Param("fechaFin") LocalDate fechaFin);
 }
