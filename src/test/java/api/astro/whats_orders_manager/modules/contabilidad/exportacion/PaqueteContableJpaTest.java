@@ -268,6 +268,9 @@ class PaqueteContableJpaTest {
                 }
             }
             assertThat(meses).containsOnly("11-2026", "12-2026").contains("11-2026", "12-2026");
+            assertThat(meses.stream().filter("11-2026"::equals).count()).isGreaterThanOrEqualTo(1);
+            assertThat(meses.stream().filter("12-2026"::equals).count()).isGreaterThanOrEqualTo(1);
+            assertThat(textos(iva)).contains("Ventas: facturas con asiento de venta del mes; las notas de crédito se restan en su mes de atribución");
         }
     }
 

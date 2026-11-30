@@ -37,7 +37,15 @@ public final class CsvEscritor {
         if (valor instanceof BigDecimal monto) {
             return monto.setScale(2, RoundingMode.HALF_UP).toPlainString();
         }
-        return valor.toString();
+        return valor instanceof Number ? valor.toString() : neutralizarFormula(valor.toString());
+    }
+
+    /** Un texto que empieza con =, +, -, @, tabulación o retorno de carro se antepone con comilla simple (inyección de fórmulas). */
+    private static String neutralizarFormula(String texto) {
+        if (!texto.isEmpty() && "=+-@\t\r".indexOf(texto.charAt(0)) >= 0) {
+            return "'" + texto;
+        }
+        return texto;
     }
 
     public static String escapar(String valor) {

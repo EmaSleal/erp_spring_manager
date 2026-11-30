@@ -3,6 +3,7 @@ package api.astro.whats_orders_manager.modules.contabilidad.exportacion;
 import api.astro.whats_orders_manager.modules.contabilidad.exportacion.PaqueteContableDatos.FilaDiario;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService.SaldoCuenta;
+import api.astro.whats_orders_manager.modules.reportes.util.CsvEscritor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,5 +79,14 @@ class PaqueteContableCsvTest {
     void ivaYDesconocido() {
         assertThat(PaqueteContableCsv.generar("iva", datos())).isNull();
         assertThat(PaqueteContableCsv.generar("otro", datos())).isNull();
+    }
+
+    @Test
+    @DisplayName("un texto que empieza con =, +, -, @, tabulación o retorno lleva comilla simple; los montos negativos no")
+    void neutralizaFormulas() {
+        String csv = texto(new CsvEscritor()
+            .fila("=SUMA(A1)", "+1", "-1", "@x", "\tx", "normal", new BigDecimal("-1500.5"), 7, LocalDate.of(2026, 11, 5))
+            .bytes());
+        assertThat(csv).isEqualTo("\uFEFF'=SUMA(A1),'+1,'-1,'@x,'\tx,normal,-1500.50,7,2026-11-05\r\n");
     }
 }

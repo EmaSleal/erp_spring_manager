@@ -222,6 +222,8 @@ public final class PaqueteContableXlsx {
             for (LineaVenta v : m.ventas()) {
                 fila = filaIva(hoja, fila, mes, "Ventas (débito fiscal)", v.tarifa().toPlainString() + "%", "", v.base(), v.iva(), null, null);
             }
+            EstilosExcel.texto(hoja.createRow(fila++), 1,
+                "Ventas: facturas con asiento de venta del mes; las notas de crédito se restan en su mes de atribución");
             for (LineaVenta v : m.notasCredito()) {
                 fila = filaIva(hoja, fila, mes, "Notas de crédito (mes de atribución)", v.tarifa().toPlainString() + "%", "", v.base(), v.iva(), null, null);
             }
