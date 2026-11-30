@@ -58,12 +58,18 @@ Aplica a cualquier arranque de la aplicación para verificar un cambio (T-036; c
    `docs/despliegue/ZONA_HORARIA_MYSQL.md`), el contenedor se recrea con la zona nueva sobre el mismo volumen con nombre
    antes de arrancar la app. Para ver el pago del día después de las 18:00 de Costa Rica con el reloj de pared de día, la
    app se arranca con la hora adelantada; el reloj lo da el `Clock` de la aplicación, no la base.
+6. **Reloj fijo opcional (solo smoke/test).** Cuando un smoke necesita simular una fecha específica (por ejemplo, cierre
+   anual en `2027-01-15`), arrancar con `SPRING_PROFILES_ACTIVE=smoke` y `APP_CLOCK_FIXED=2027-01-15T12:00:00` (ISO
+   `LocalDateTime` en `America/Costa_Rica`). `ClockConfig` rechaza `app.clock.fixed` y aborta el arranque si no está
+   activo el perfil `smoke` o `test` (o si está activo `prod`). **Nunca** definir `APP_CLOCK_FIXED` ni
+   `app.clock.fixed` en el `docker-compose` ni en las variables de entorno de producción (Dokploy).
 
 Comando completo (desde la copia, con el jar ya construido). Las variables obligatorias son `DB_URL`, `DB_USERNAME`,
 `DB_PASSWORD`, `META_WEBHOOK_VERIFY_TOKEN`, `APP_BASE_URL` y `CORS_ALLOWED_ORIGINS` (sin ellas la app falla con
 «Faltan variables de entorno obligatorias»); `HACIENDA_CRYPTO_KEY` debe ser base64 de 32 bytes. Los directorios por
 defecto (`/app/certificados`, `/app/sellos`, `/app/uploads`) no son escribibles fuera de Docker: se apuntan a un
-directorio temporal. Sustituir solo lo que va entre `<>`; el resto son valores desechables:
+directorio temporal. Sustituir solo lo que va entre `<>`; el resto son valores desechables (agregar
+`SPRING_PROFILES_ACTIVE=smoke APP_CLOCK_FIXED=AAAA-MM-DDTHH:MM:SS` solo si la verificación requiere fecha simulada):
 
 ```
 S="$(mktemp -d)"; mkdir -p "$S"/{certificados,sellos,uploads,comprobantes}
