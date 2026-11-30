@@ -88,6 +88,6 @@ class RevalidadorCompraGastosTest {
         n.putArray("lineas");
         assertThat(RevalidadorCompraGastos.motivos(leer(n)))
             .containsExactly(SIN_IDENTIFICACION, SIN_FECHA, SIN_COMPROBANTE, SIN_LINEAS);
-        assertThat(MotivoBorradorCompra.values()).hasSize(9);
+        assertThat(MotivoBorradorCompra.values()).hasSize(10).endsWith(MotivoBorradorCompra.REGLA_ERP);
     }
 }

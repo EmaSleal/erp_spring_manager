@@ -1,0 +1,6 @@
+LISTA (2099-11):
+2	2099-11-20	Distribuidora del futuro S.A.	75794.18	Pendiente	Una regla del ERP la rechazó (ver observación)
+
+MOTIVOS DEL DETALLE:
+UNA REGLA DEL ERP LA RECHAZÓ (VER OBSERVACIÓN)
+La fecha de emisión del comprobante no puede ser futura

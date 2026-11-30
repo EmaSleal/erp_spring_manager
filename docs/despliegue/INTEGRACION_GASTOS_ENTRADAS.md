@@ -83,8 +83,8 @@ marcha».
 
 REGISTRADA crea la CxP y su pago en efectivo desde Caja General con `CompraContadoService` (cuenta 5.3.01.001 en cada línea,
 tratamiento de IVA según la política y el régimen del proveedor). Si la compra no puede registrarse por una regla del ERP que no
-es un motivo del contrato (por ejemplo, fecha futura o régimen sin tramo), queda como BORRADOR con esa observación visible en la
-pantalla de borradores. Si `/fe/ae` no responde al buscar un proveedor nuevo, el resultado es BORRADOR con
+es otro motivo del contrato (por ejemplo, fecha futura, tratamiento de IVA no fijado o régimen sin tramo), queda como BORRADOR con
+el motivo `REGLA_ERP`; el texto de la regla se ve en la pantalla de borradores y no viaja al bot. Si `/fe/ae` no responde al buscar un proveedor nuevo, el resultado es BORRADOR con
 `PROVEEDOR_NO_ENCONTRADO`, nunca un 5xx.
 
 ## 6. Borradores en el ERP

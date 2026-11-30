@@ -144,10 +144,10 @@ class CompraGastosIT {
     // ── Contrato compartido (criterio 15) e idempotencia (10) ────────────────
 
     @Test
-    @DisplayName("los 5 ejemplos del contrato dan su respuesta esperada; cada reintento devuelve 200 con el mismo cuerpo")
+    @DisplayName("los 6 ejemplos del contrato dan su respuesta esperada; cada reintento devuelve 200 con el mismo cuerpo")
     void ejemplosDelContrato() throws Exception {
         for (String ejemplo : List.of("registrada", "borrador-sin-identificacion", "borrador-linea-sin-tarifa", "clave-no-coincide",
-                "invalido")) {
+                "borrador-regla-erp", "invalido")) {
             String datos = Files.readString(EJEMPLOS.resolve(ejemplo + ".json"));
             JsonNode esperado = mapper.readTree(Files.readString(EJEMPLOS.resolve(ejemplo + ".respuesta.json")));
             MvcResult r = enviar(datos, null);
@@ -218,18 +218,43 @@ class CompraGastosIT {
     }
 
     @Test
-    @DisplayName("una regla del ERP que no es motivo del contrato (fecha futura) → BORRADOR sin motivos y con la observación del ERP")
-    void reglaDelErp() throws Exception {
+    @DisplayName("una regla del ERP (fecha futura) → BORRADOR [REGLA_ERP]; el texto queda en observacion y no viaja al bot")
+    void reglaDelErpFechaFutura() throws Exception {
         ObjectNode d = variante("registrada.json", "IT-FUT-1", "3101333333", "00100001010000000401");
         LocalDate futura = LocalDate.now().plusDays(10);
         ((ObjectNode) d.get("comprobante")).put("fecha", futura.toString()).putNull("clave");
+        assertReglaErp(d, "La fecha de emisión del comprobante no puede ser futura");
+    }
+
+    @Test
+    @DisplayName("una regla del ERP (tratamiento de IVA no fijado en régimen general) → BORRADOR [REGLA_ERP] sin el mensaje")
+    void reglaDelErpTratamientoNoFijado() throws Exception {
+        jdbc.update("INSERT INTO regimen_tributario (regimen, vigente_desde, nota, fecha_registro) VALUES "
+                + "('GENERAL', '2026-01-01', 'T-071 IT general', NOW())");
+        regimenServicio.invalidarCache();
+        ObjectNode d = variante("registrada.json", "IT-TRAT-1", "3101343434", "00100001010000000402");
+        assertReglaErp(d, "Cada línea debe indicar su tratamiento de IVA");
+    }
+
+    /** BORRADOR con [REGLA_ERP]; el cuerpo (y su reintento) solo trae estado, id y motivos; la observación queda en la base. */
+    private void assertReglaErp(ObjectNode d, String observacion) throws Exception {
+        long cxp = contar("cuentas_por_pagar");
         MvcResult r = enviar(d.toString(), null);
         assertThat(r.getResponse().getStatus()).isEqualTo(201);
-        JsonNode c = mapper.readTree(r.getResponse().getContentAsString());
+        String texto = r.getResponse().getContentAsString();
+        JsonNode c = mapper.readTree(texto);
+        List<String> campos = new ArrayList<>();
+        c.fieldNames().forEachRemaining(campos::add);
+        assertThat(campos).containsExactly("estado", "id", "motivos");
         assertThat(c.get("estado").asText()).isEqualTo("BORRADOR");
-        assertThat(c.get("motivos").size()).isZero();
+        assertThat(c.get("motivos").toString()).isEqualTo("[\"REGLA_ERP\"]");
+        assertThat(texto).doesNotContain(observacion).doesNotContain("observacion");
         assertThat(jdbc.queryForObject("SELECT observacion FROM borrador_compra WHERE id = ?", String.class, c.get("id").asLong()))
-            .isEqualTo("La fecha de emisión del comprobante no puede ser futura");
+            .isEqualTo(observacion);
+        assertThat(contar("cuentas_por_pagar")).isEqualTo(cxp);
+        MvcResult otra = enviar(d.toString(), null);
+        assertThat(otra.getResponse().getStatus()).isEqualTo(200);
+        assertThat(otra.getResponse().getContentAsString()).isEqualTo(texto);
     }
 
     @Test
@@ -412,7 +437,16 @@ class CompraGastosIT {
         if (archivo != null) {
             b.file(archivo);
         }
-        return mockMvc.perform(b.header("Authorization", "Bearer " + token)).andReturn();
+        MvcResult r = mockMvc.perform(b.header("Authorization", "Bearer " + token)).andReturn();
+        int status = r.getResponse().getStatus();
+        if (status == 200 || status == 201) {
+            // criterio 19 (revisión 1), en cada envío de esta clase: ningún BORRADOR responde con motivos vacíos
+            JsonNode c = mapper.readTree(r.getResponse().getContentAsString());
+            if ("BORRADOR".equals(c.path("estado").asText())) {
+                assertThat(c.get("motivos")).as("motivos de un BORRADOR").isNotEmpty();
+            }
+        }
+        return r;
     }
 
     private MvcResult confirmar(long id, Map<String, Object> datos) throws Exception {

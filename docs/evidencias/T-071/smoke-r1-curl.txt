@@ -1,0 +1,33 @@
+## 1. registrada.json (con foto)
+{"estado":"REGISTRADA","cuenta_por_pagar":"CPP-2026-00001","id":1,"motivos":[]}
+HTTP 201
+
+## 2. registrada.json repetido (mismo origen_id)
+{"estado":"REGISTRADA","cuenta_por_pagar":"CPP-2026-00001","id":1,"motivos":[]}
+HTTP 200
+
+## 3. borrador-sin-identificacion.json (con foto)
+{"estado":"BORRADOR","id":1,"motivos":["SIN_IDENTIFICACION"]}
+HTTP 201
+
+## 4. borrador-regla-erp.json (con foto; fecha 2099-11-20)
+{"estado":"BORRADOR","id":2,"motivos":["REGLA_ERP"]}
+HTTP 201
+
+## 5. borrador-regla-erp.json repetido
+{"estado":"BORRADOR","id":2,"motivos":["REGLA_ERP"]}
+HTTP 200
+
+## 6. token inválido
+{"error":"no_autorizado"}
+HTTP 401
+
+## 7. invalido.json
+{"errores":["version: debe ser 1","comprobante.clave: 50 dígitos o null","comprobante.fecha: fecha ISO YYYY-MM-DD o null","comprobante.moneda: solo CRC en la versión 1","proveedor.identificacion: de 9 a 12 dígitos sin ceros a la izquierda, o null","totales.subtotal: monto obligatorio como cadena decimal con punto y 2 decimales","totales.descuento: monto obligatorio como cadena decimal con punto y 2 decimales","lineas[0].tarifa_codigo: código 01 a 11 o null"]}
+HTTP 400
+
+## 8. detalle del borrador 2 en el ERP (sesión ADMIN): la observación sí se ve aquí
+{"id": 2, "estado": "PENDIENTE", "motivos": ["REGLA_ERP"], "observacion": "La fecha de emisión del comprobante no puede ser futura", "fechaComprobante": "2099-11-20", "nombreProveedor": "Distribuidora del futuro S.A."}
+
+## 9. página /compras/borradores (sesión ADMIN)
+HTTP 200

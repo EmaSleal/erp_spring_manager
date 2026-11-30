@@ -34,3 +34,22 @@ ni en el log de la app (comprobado con `grep` del valor y de su SHA-256: 0 coinc
 
 Errores del log, todos esperados en una base vacía sin red: empresa única y configuración de Hacienda sin filas (chequeos de
 arranque) y `/fe/ae` inalcanzable al crear el proveedor.
+
+## Revisión 1 (2026-11-30): motivo `REGLA_ERP`
+
+Mismo protocolo, en una base nueva (`t071-mysql`, tmpfs, eliminada al final): esquema V68 con el jar de `prod`, jar de la rama
+con `SPRING_FLYWAY_BASELINE_VERSION=68` (aplica V69) y la misma preparación; proveedores 3101234567 y 3101555666 creados por la API.
+
+- [`smoke-r1-curl.txt`](smoke-r1-curl.txt): `registrada.json` → 201 `CPP-2026-00001`, repetido → 200 igual;
+  `borrador-sin-identificacion.json` → 201 `[SIN_IDENTIFICACION]`; **`borrador-regla-erp.json` (fecha 2099-11-20) → 201
+  `{"estado":"BORRADOR","id":2,"motivos":["REGLA_ERP"]}`** sin observación ni mensaje del ERP en el cuerpo, repetido → 200 igual;
+  token inválido → 401; `invalido.json` → 400. El detalle del borrador en el ERP (sesión ADMIN) sí trae la observación
+  «La fecha de emisión del comprobante no puede ser futura».
+- [`smoke-r1-pantalla-regla-erp.txt`](smoke-r1-pantalla-regla-erp.txt) y [`smoke-r1-borrador-regla-erp.png`](smoke-r1-borrador-regla-erp.png):
+  `/compras/borradores` real en Chromium headless, filtro 2099-11: la lista muestra el motivo «Una regla del ERP la rechazó (ver
+  observación)» y el detalle, además, el texto de la regla. La foto aparece rota porque el archivo de prueba solo tiene la
+  cabecera JPEG (no es una imagen real).
+- [`smoke-r1-base.txt`](smoke-r1-base.txt): estado final (borrador 2 PENDIENTE con `REGLA_ERP` y la observación; Flyway en V69).
+  El cliente `mysql` del contenedor mostró la «ó» mal codificada; se corrigió a mano en el archivo.
+- El caso «tratamiento de IVA no fijado» (régimen general) lo cubre `CompraGastosIT.reglaDelErpTratamientoNoFijado`.
+- Token y su SHA-256 en el log de la app: 0 coincidencias; ninguno en esta carpeta.

@@ -57,7 +57,8 @@ Cualquier cambio de campos sube la versión y se acuerda en los dos proyectos.
 
 Reglas de formato:
 - Montos como **cadenas decimales** con punto y 2 decimales (nunca float).
-- `fecha`: ISO `YYYY-MM-DD` o `null`. `recibido_en`: ISO-8601 con desplazamiento.
+- `fecha`: ISO `YYYY-MM-DD` o `null`. `recibido_en`: **obligatorio**, ISO-8601 con desplazamiento (hora en que el bot recibió
+  el mensaje; sin él → 400).
 - `origen_id`: id del mensaje de WhatsApp; obligatorio.
 - `clave`: 50 dígitos o `null`; `consecutivo`: 20 dígitos o `null`.
 - `proveedor.identificacion`: solo dígitos, sin ceros a la izquierda de relleno, o `null`. `proveedor.nombre`: obligatorio.
@@ -73,7 +74,7 @@ Validación propia (no se confía en el bot):
 
 Resultado:
 - **REGISTRADA**: hay identificación, el proveedor existe o se crea con /fe/ae, hay fecha, hay clave o consecutivo, todas las líneas tienen `tarifa_codigo`, las sumas cuadran, la fecha cae en un periodo abierto y no hay conflicto en la regla 2. Se crea CxP + pago desde Caja General por `CompraContadoService`, cuenta 5.3.01.001 por defecto en cada línea.
-- **BORRADOR**: cualquier otra cosa que pase la validación de esquema. No genera asiento ni cuenta para el tope ni para el D-105 hasta confirmarse en el ERP (ADR-077 §4). La respuesta lista los motivos.
+- **BORRADOR**: cualquier otra cosa que pase la validación de esquema. No genera asiento ni cuenta para el tope ni para el D-105 hasta confirmarse en el ERP (ADR-077 §4). La respuesta lista los motivos y nunca viene vacía: si la compra cumple todo lo anterior pero una regla del ERP la rechaza (fecha futura, tratamiento de IVA no fijado, régimen sin tramo...), el motivo es `REGLA_ERP`; el texto de esa regla queda en el borrador dentro del ERP y no viaja en la respuesta.
 
 Idempotencia: índice único (`origen_externo`=`gastos_entradas`, `origen_externo_id`=`origen_id`). Un reintento con el mismo `origen_id` devuelve el mismo resultado con **200**.
 
@@ -96,7 +97,7 @@ Cuerpo de 200/201:
 { "estado": "REGISTRADA", "cuenta_por_pagar": "CPP-2027-0012", "id": 123, "motivos": [] }
 { "estado": "BORRADOR", "id": 124, "motivos": ["SIN_IDENTIFICACION", "LINEA_SIN_TARIFA"] }
 ```
-Motivos (lista cerrada en v1): `SIN_IDENTIFICACION`, `PROVEEDOR_NO_ENCONTRADO`, `SIN_FECHA`, `SIN_COMPROBANTE`, `SIN_LINEAS`, `LINEA_SIN_TARIFA`, `SUMA_NO_CUADRA`, `CLAVE_NO_COINCIDE`, `PERIODO_CERRADO`.
+Motivos (lista cerrada en v1): `SIN_IDENTIFICACION`, `PROVEEDOR_NO_ENCONTRADO`, `SIN_FECHA`, `SIN_COMPROBANTE`, `SIN_LINEAS`, `LINEA_SIN_TARIFA`, `SUMA_NO_CUADRA`, `CLAVE_NO_COINCIDE`, `PERIODO_CERRADO`, `REGLA_ERP` (una regla del ERP rechazó la compra; el detalle solo se ve en el ERP). Un `BORRADOR` lleva al menos un motivo.
 
 ## 6. Pruebas compartidas
 
@@ -119,3 +120,4 @@ USD; PDF y XML (el XML del proveedor, P-118, entrará por el mismo servicio y es
 - El contrato v1 quedó **aceptado** (ADR-085).
 - Sustituye la «restricción de origen» de la sección 2: la ruta `/api/integraciones/gastos/*` se protege con **Cloudflare Access** (política Service Auth con un token de servicio dedicado al bot). Cada petición del bot lleva, además de `Authorization: Bearer`, las cabeceras `CF-Access-Client-Id` y `CF-Access-Client-Secret`, tomadas de `ERP_CF_ACCESS_CLIENT_ID` y `ERP_CF_ACCESS_CLIENT_SECRET` en `/srv/gastos/gastos-bot.env`. No se restringe por IP.
 - Si Cloudflare rechaza la petición (normalmente 403 con página HTML, o una redirección a la pantalla de login de Access), el bot la trata como 401/403: no reintenta y alerta al administrador.
+- Revisión de T-071 (2026-11-30), dentro de la versión 1 porque el contrato aún no está en uso: se agrega el motivo `REGLA_ERP` (§4, §5; ningún `BORRADOR` responde con motivos vacíos) y se explicita que `recibido_en` es obligatorio (§3).

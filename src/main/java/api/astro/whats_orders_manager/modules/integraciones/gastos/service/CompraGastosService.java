@@ -61,9 +61,9 @@ import java.util.Set;
  *   <li>Duplicado: clave, o proveedor + consecutivo, ya en una CxP no anulada (de otro origen) → 409 con su número.</li>
  *   <li>REGISTRADA si no hay ningún motivo: compra de contado por {@link CompraContadoService} (CxP y pago desde Caja General,
  *       cuenta 5.3.01.001 en cada línea, tratamiento según la política y el régimen del proveedor), con la foto adjunta.</li>
- *   <li>BORRADOR en cualquier otro caso: con los motivos del contrato; si la compra la rechaza una regla del ERP que no es un
- *       motivo del contrato (fecha futura, IVA de un proveedor del RTS, régimen sin tramo...), el borrador guarda ese mensaje
- *       en {@code observacion} y se responde con los motivos que haya.</li>
+ *   <li>BORRADOR en cualquier otro caso: con los motivos del contrato; si la compra la rechaza una regla del ERP (fecha futura,
+ *       tratamiento de IVA no fijado, IVA de un proveedor del RTS, régimen sin tramo...), el motivo es REGLA_ERP y el borrador
+ *       guarda el mensaje en {@code observacion}, que no viaja en la respuesta. Ningún borrador responde con motivos vacíos.</li>
  * </ol>
  * La fila de idempotencia (índice único compartido) se inserta primero en la misma transacción que crea la CxP o el borrador:
  * una petición concurrente con el mismo origen espera ese bloqueo y, al fallar el índice, responde 200 con lo creado.
@@ -165,6 +165,9 @@ public class CompraGastosService {
                     observacion = truncar(e.getMessage());
                 }
             }
+        }
+        if (observacion != null) {
+            motivos.add(MotivoBorradorCompra.REGLA_ERP);
         }
         try {
             return crearBorrador(s, proveedor, motivos, observacion, foto);

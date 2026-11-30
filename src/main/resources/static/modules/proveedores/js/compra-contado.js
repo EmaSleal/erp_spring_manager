@@ -31,7 +31,8 @@
         LINEA_SIN_TARIFA: 'Línea sin tarifa de IVA',
         SUMA_NO_CUADRA: 'Las sumas no cuadran',
         CLAVE_NO_COINCIDE: 'La clave no coincide con la cédula o la fecha',
-        PERIODO_CERRADO: 'La fecha cae en un período cerrado'
+        PERIODO_CERRADO: 'La fecha cae en un período cerrado',
+        REGLA_ERP: 'Una regla del ERP la rechazó (ver observación)'
     };
     var ETIQUETAS_REGIMEN = {
         GENERAL: 'Régimen general',

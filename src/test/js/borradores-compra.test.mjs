@@ -106,15 +106,16 @@ test('renderBorrador: datos del bot con textContent, motivos con etiqueta y foto
     assert.match(textoDe(cont.motivos), /Línea sin tarifa de IVA/);
     assert.equal(cont.foto.hijos[0].tag, 'img');
     assert.equal(cont.foto.hijos[0].attrs.src, '/api/compras/borradores/9/foto');
-    c.renderBorrador(doc, cont, { ...BORRADOR, tieneFoto: false, motivos: [], observacion: 'La fecha no puede ser futura' });
+    c.renderBorrador(doc, cont, { ...BORRADOR, tieneFoto: false, motivos: ['REGLA_ERP'], observacion: 'La fecha no puede ser futura' });
     assert.match(textoDe(cont.foto), /Sin foto/);
+    assert.match(textoDe(cont.motivos), /Una regla del ERP la rechazó/);
     assert.match(textoDe(cont.motivos), /futura/);
 });
 
-test('las nueve etiquetas de motivos del contrato v1', () => {
+test('las diez etiquetas de motivos del contrato v1', () => {
     const { c } = cargar();
     assert.deepEqual(Object.keys(c.ETIQUETAS_MOTIVO), ['SIN_IDENTIFICACION', 'PROVEEDOR_NO_ENCONTRADO', 'SIN_FECHA', 'SIN_COMPROBANTE',
-        'SIN_LINEAS', 'LINEA_SIN_TARIFA', 'SUMA_NO_CUADRA', 'CLAVE_NO_COINCIDE', 'PERIODO_CERRADO']);
+        'SIN_LINEAS', 'LINEA_SIN_TARIFA', 'SUMA_NO_CUADRA', 'CLAVE_NO_COINCIDE', 'PERIODO_CERRADO', 'REGLA_ERP']);
 });
 
 test('lista: URL con mes y estado; estado vacío = todos', () => {
