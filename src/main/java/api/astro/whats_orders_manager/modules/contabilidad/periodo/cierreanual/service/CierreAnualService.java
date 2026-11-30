@@ -188,15 +188,17 @@ public class CierreAnualService {
                 "Solo se puede revertir el cierre anual del último año cerrado (" + ultimoVigente.getAnio() + ")");
         }
 
-        AsientoContable asientoCierre = asientoRepository.findById(cierre.getAsientoCierreId())
-            .orElseThrow(() -> new IllegalStateException("Asiento de cierre no encontrado: " + cierre.getAsientoCierreId()));
+        Long asientoCierreId = cierre.getAsientoCierreId();
+        AsientoContable asientoCierre = asientoRepository.findById(asientoCierreId)
+            .orElseThrow(() -> new IllegalStateException("Asiento de cierre no encontrado: " + asientoCierreId));
         AsientoContable revCierre = generarReversionCierre(asientoCierre, cierre.getId(),
             "Reversión cierre anual " + anio + ": " + motivoLimpio);
 
         AsientoContable revTraslado = null;
-        if (cierre.getAsientoTrasladoId() != null) {
-            AsientoContable asientoTraslado = asientoRepository.findById(cierre.getAsientoTrasladoId())
-                .orElseThrow(() -> new IllegalStateException("Asiento de traslado no encontrado: " + cierre.getAsientoTrasladoId()));
+        Long asientoTrasladoId = cierre.getAsientoTrasladoId();
+        if (asientoTrasladoId != null) {
+            AsientoContable asientoTraslado = asientoRepository.findById(asientoTrasladoId)
+                .orElseThrow(() -> new IllegalStateException("Asiento de traslado no encontrado: " + asientoTrasladoId));
             revTraslado = generarReversionCierre(asientoTraslado, cierre.getId(),
                 "Reversión traslado cierre anual " + anio + ": " + motivoLimpio);
         }
