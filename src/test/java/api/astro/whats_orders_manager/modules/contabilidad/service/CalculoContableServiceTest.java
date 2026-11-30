@@ -427,14 +427,14 @@ class CalculoContableServiceTest {
         when(cuentaRepository.findByTipo(TipoCuenta.INGRESO)).thenReturn(List.of(ventas));
         when(cuentaRepository.findByTipo(TipoCuenta.EGRESO)).thenReturn(List.of(gastos));
 
-        lenient().when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicioMes, hoy))
+        lenient().when(detalleRepository.calcularSaldoCuentaPeriodoSinCierreAnual(ventas.getIdCuenta(), inicioMes, hoy))
                 .thenReturn(bd("-25000.00"));
-        lenient().when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicioMes, hoy))
+        lenient().when(detalleRepository.calcularSaldoCuentaPeriodoSinCierreAnual(gastos.getIdCuenta(), inicioMes, hoy))
                 .thenReturn(bd("5000.00"));
         if (!inicioMes.equals(inicioAnio)) {
-            when(detalleRepository.calcularSaldoCuentaPeriodo(ventas.getIdCuenta(), inicioAnio, hoy))
+            when(detalleRepository.calcularSaldoCuentaPeriodoSinCierreAnual(ventas.getIdCuenta(), inicioAnio, hoy))
                     .thenReturn(bd("-80000.00"));
-            when(detalleRepository.calcularSaldoCuentaPeriodo(gastos.getIdCuenta(), inicioAnio, hoy))
+            when(detalleRepository.calcularSaldoCuentaPeriodoSinCierreAnual(gastos.getIdCuenta(), inicioAnio, hoy))
                     .thenReturn(bd("20000.00"));
         }
 
@@ -444,7 +444,9 @@ class CalculoContableServiceTest {
         BigDecimal esperadaAnio = inicioMes.equals(inicioAnio) ? bd("20000.00") : bd("60000.00");
         assertThat((BigDecimal) stats.get("utilidadAnio")).isEqualByComparingTo(esperadaAnio);
         verify(detalleRepository, never())
-                .calcularSaldoCuentaPeriodo(any(), eq(LocalDate.of(1900, 1, 1)), any());
+                .calcularSaldoCuentaPeriodoSinCierreAnual(any(), eq(LocalDate.of(1900, 1, 1)), any());
+        verify(detalleRepository, never())
+                .calcularSaldoCuentaPeriodo(any(), any(), any());
     }
 
     @Test
@@ -499,7 +501,13 @@ class CalculoContableServiceTest {
                     .thenReturn(m.debe);
             lenient().when(detalleRepository.calcularTotalCreditosCuenta(m.cuenta.getIdCuenta(), inicio, fin))
                     .thenReturn(m.haber);
+            lenient().when(detalleRepository.calcularTotalDebitosCuentaSinCierreAnual(m.cuenta.getIdCuenta(), inicio, fin))
+                    .thenReturn(m.debe);
+            lenient().when(detalleRepository.calcularTotalCreditosCuentaSinCierreAnual(m.cuenta.getIdCuenta(), inicio, fin))
+                    .thenReturn(m.haber);
             lenient().when(detalleRepository.calcularSaldoCuentaPeriodo(m.cuenta.getIdCuenta(), inicio, fin))
+                    .thenReturn(m.debe.subtract(m.haber));
+            lenient().when(detalleRepository.calcularSaldoCuentaPeriodoSinCierreAnual(m.cuenta.getIdCuenta(), inicio, fin))
                     .thenReturn(m.debe.subtract(m.haber));
         }
 

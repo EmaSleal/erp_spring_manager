@@ -8,14 +8,22 @@ import api.astro.whats_orders_manager.modules.contabilidad.exportacion.PaqueteCo
 import api.astro.whats_orders_manager.modules.contabilidad.model.AsientoContable;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
 import api.astro.whats_orders_manager.modules.contabilidad.model.DetalleAsiento;
+import api.astro.whats_orders_manager.modules.contabilidad.model.ParametroContable;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.enums.EstadoCierreAnual;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.model.CierreAnual;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.repository.CierreAnualRepository;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.service.CierreAnualService;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.EstadoPeriodoContable;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.model.PeriodoContable;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.model.PeriodoContableFoto;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.repository.PeriodoContableFotoRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.repository.PeriodoContableRepository;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.ValidadorPeriodoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.DetalleAsientoRepository;
+import api.astro.whats_orders_manager.modules.contabilidad.repository.ParametroContableRepository;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService.MovimientoCuenta;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService.SaldoCuenta;
@@ -100,6 +108,8 @@ class PaqueteContableJpaTest {
     @Autowired private CuentaContableRepository cuentaRepository;
     @Autowired private PeriodoContableRepository periodoRepository;
     @Autowired private PeriodoContableFotoRepository fotoRepository;
+    @Autowired private CierreAnualRepository cierreAnualRepository;
+    @Autowired private ParametroContableRepository parametroContableRepository;
     @Autowired private RegimenTributarioRepository regimenRepository;
     @Autowired private RegimenTributarioService regimenService;
     @Autowired private JdbcTemplate jdbc;
@@ -137,6 +147,8 @@ class PaqueteContableJpaTest {
         tx.executeWithoutResult(s -> {
             fotoRepository.deleteAllInBatch();
             periodoRepository.deleteAllInBatch();
+            cierreAnualRepository.deleteAllInBatch();
+            parametroContableRepository.deleteAllInBatch();
             detalleRepository.deleteAllInBatch();
             asientoRepository.deleteAllInBatch();
             cuentaRepository.deleteAllInBatch();
@@ -284,6 +296,141 @@ class PaqueteContableJpaTest {
         tx.executeWithoutResult(s -> regimenRepository.deleteAllInBatch());
         regimenService.invalidarCache();
         assertThat(paquete.armar(NOV_INICIO, NOV_FIN).iva()).isNull();
+    }
+
+    @Test
+    @DisplayName("T-069 criterios 4, 6, 8–11: cierre anual 2026 con utilidad, Balance 2026/2027, ER, foto 12-2026, paquete OK y reversión")
+    void cierreAnual2026_utilidadBalanceErFotoPaqueteYReversion() {
+        CuentaContable[] cuentasCierre = prepararCuentasYMesesParaCierre2026();
+        CuentaContable cta3301 = cuentasCierre[0];
+        CuentaContable cta3201 = cuentasCierre[1];
+        // Venta en 2027 (₡250) para verificar Balance al 2027-06-30
+        tx.executeWithoutResult(s ->
+            asiento("ASI-2027-0001", LocalDate.of(2027, 3, 10), EstadoAsiento.CONTABILIZADO, caja, ventas, "250.00"));
+
+        CierreAnualService cierreService = crearCierreAnualService();
+        CierreAnual cierre = tx.execute(s -> cierreService.cerrar(2026, 1, "Emanuel"));
+
+        assertThat(cierre.getEstado()).isEqualTo(EstadoCierreAnual.VIGENTE);
+        // Utilidad 2026: 500 (nov) + 100 (dic) - 200 (gasto nov) = 400
+        assertThat(cierre.getResultadoNeto()).isEqualByComparingTo("400.00");
+
+        // Cuentas de resultado en 0 al 31-12-2026; 3.3.01 en 400 al 31-12 y 0 al 01-01; 3.2.01 en 400 al 01-01
+        assertThat(calculo.calcularSaldoCuenta(ventas.getIdCuenta(), LocalDate.of(2026, 12, 31))).isEqualByComparingTo("0.00");
+        assertThat(calculo.calcularSaldoCuenta(gasto.getIdCuenta(), LocalDate.of(2026, 12, 31))).isEqualByComparingTo("0.00");
+        assertThat(calculo.calcularSaldoCuenta(cta3301.getIdCuenta(), LocalDate.of(2026, 12, 31))).isEqualByComparingTo("-400.00");
+        assertThat(calculo.calcularSaldoCuenta(cta3301.getIdCuenta(), LocalDate.of(2027, 1, 1))).isEqualByComparingTo("0.00");
+        assertThat(calculo.calcularSaldoCuenta(cta3201.getIdCuenta(), LocalDate.of(2027, 1, 1))).isEqualByComparingTo("-400.00");
+
+        // Criterio 9: Balance General al 2026-12-31 y 2027-06-30 cuadran; ER 2026 muestra 400 (no 0)
+        var bg2026 = calculo.generarBalanceGeneral(LocalDate.of(2026, 12, 31));
+        assertThat((BigDecimal) bg2026.get("totalActivos")).isEqualByComparingTo("1400.00");
+        assertThat((BigDecimal) bg2026.get("totalPasivosCapital")).isEqualByComparingTo("1400.00");
+
+        var bg2027 = calculo.generarBalanceGeneral(LocalDate.of(2027, 6, 30));
+        assertThat((BigDecimal) bg2027.get("totalActivos")).isEqualByComparingTo("1650.00");
+        assertThat((BigDecimal) bg2027.get("totalPasivosCapital")).isEqualByComparingTo("1650.00");
+        assertThat((BigDecimal) bg2027.get("resultadosAnterioresSinCerrar")).isEqualByComparingTo("0.00");
+        assertThat((BigDecimal) bg2027.get("utilidadEjercicio")).isEqualByComparingTo("250.00");
+        @SuppressWarnings("unchecked")
+        List<SaldoCuenta> cap2027 = (List<SaldoCuenta>) bg2027.get("capital");
+        assertThat(cap2027).anySatisfy(sc -> {
+            assertThat(sc.getCuenta().getCodigo()).isEqualTo("3.2.01");
+            assertThat(sc.getSaldo()).isEqualByComparingTo("400.00");
+        });
+
+        var er2026 = calculo.generarEstadoResultados(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        assertThat((BigDecimal) er2026.get("utilidad")).isEqualByComparingTo("400.00");
+        assertThat(calculo.calcularUtilidadOperativa(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)))
+            .isEqualByComparingTo("400.00");
+
+        // Criterios 10 y 11: paquete de 2026-12 incluye CIERRE en Diario/Mayor/Comprobación y TODOS los controles en OK
+        PaqueteContableDatos datosDic = paquete.armar(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+        assertThat(datosDic.diario()).anyMatch(f -> "CIERRE".equals(f.tipo()));
+        assertThat(datosDic.controles()).allMatch(Control::ok);
+        assertThat(datosDic.controles()).anyMatch(c -> "Foto del cierre 12-2026".equals(c.nombre()) && c.ok());
+        assertThat(datosDic.controles()).anyMatch(c -> "Cierre anual 2026".equals(c.nombre()) && c.ok());
+
+        // Criterio 6: reversión y nuevo cierre posterior
+        CierreAnual revertido = tx.execute(s -> cierreService.revertir(2026, "Ajuste tardío de auditoría", 1, "Emanuel"));
+        assertThat(revertido.getEstado()).isEqualTo(EstadoCierreAnual.REVERTIDO);
+        var bgPostRev = calculo.generarBalanceGeneral(LocalDate.of(2027, 6, 30));
+        assertThat((BigDecimal) bgPostRev.get("resultadosAnterioresSinCerrar")).isEqualByComparingTo("400.00");
+        assertThat((BigDecimal) bgPostRev.get("totalActivos")).isEqualByComparingTo((BigDecimal) bgPostRev.get("totalPasivosCapital"));
+
+        CierreAnual recerrado = tx.execute(s -> cierreService.cerrar(2026, 1, "Emanuel"));
+        assertThat(recerrado.getEstado()).isEqualTo(EstadoCierreAnual.VIGENTE);
+    }
+
+    @Test
+    @DisplayName("T-069 criterio 4 (pérdida): cierre anual con pérdida traslada saldo deudor a 3.2.01 y balance cuadra")
+    void cierreAnual2026_conPerdida_cuadraEn2026Y2027() {
+        // Agregar gasto de ₡700 en diciembre para terminar 2026 con pérdida de -300 (600 ingresos - 900 egresos)
+        tx.executeWithoutResult(s ->
+            asiento("ASI-2026-0006", LocalDate.of(2026, 12, 10), EstadoAsiento.CONTABILIZADO, gasto, caja, "700.00"));
+        CuentaContable[] cuentasCierre = prepararCuentasYMesesParaCierre2026();
+        CuentaContable cta3301 = cuentasCierre[0];
+        CuentaContable cta3201 = cuentasCierre[1];
+
+        CierreAnualService cierreService = crearCierreAnualService();
+        CierreAnual cierre = tx.execute(s -> cierreService.cerrar(2026, 1, "Emanuel"));
+
+        assertThat(cierre.getResultadoNeto()).isEqualByComparingTo("-300.00");
+        assertThat(calculo.calcularSaldoCuenta(cta3301.getIdCuenta(), LocalDate.of(2026, 12, 31))).isEqualByComparingTo("300.00");
+        assertThat(calculo.calcularSaldoCuenta(cta3301.getIdCuenta(), LocalDate.of(2027, 1, 1))).isEqualByComparingTo("0.00");
+        assertThat(calculo.calcularSaldoCuenta(cta3201.getIdCuenta(), LocalDate.of(2027, 1, 1))).isEqualByComparingTo("300.00");
+
+        var bg2027 = calculo.generarBalanceGeneral(LocalDate.of(2027, 6, 30));
+        assertThat((BigDecimal) bg2027.get("totalActivos")).isEqualByComparingTo("700.00");
+        assertThat((BigDecimal) bg2027.get("totalPasivosCapital")).isEqualByComparingTo("700.00");
+        assertThat((BigDecimal) bg2027.get("resultadosAnterioresSinCerrar")).isEqualByComparingTo("0.00");
+    }
+
+    private CierreAnualService crearCierreAnualService() {
+        Clock reloj2027 = Clock.fixed(LocalDate.of(2027, 1, 15).atStartOfDay(HoraFiscal.ZONA).toInstant(), HoraFiscal.ZONA);
+        NumeracionDocumentos numeracion = NumeracionDocumentos.enMemoria();
+        for (int i = 0; i < 20; i++) {
+            numeracion.asiento(LocalDate.of(2026, 1, 1));
+            numeracion.asiento(LocalDate.of(2027, 1, 1));
+        }
+        return new CierreAnualService(cierreAnualRepository, periodoRepository, asientoRepository, detalleRepository,
+            cuentaRepository, parametroContableRepository, new ValidadorPeriodoAsiento(periodoRepository),
+            numeracion, actividadService, reloj2027);
+    }
+
+    private CuentaContable[] prepararCuentasYMesesParaCierre2026() {
+        CuentaContable[] resultado = new CuentaContable[2];
+        tx.executeWithoutResult(s -> {
+            CuentaContable cta3301 = cuenta("3.3.01", TipoCuenta.CAPITAL);
+            CuentaContable cta3201 = cuenta("3.2.01", TipoCuenta.CAPITAL);
+            resultado[0] = cta3301;
+            resultado[1] = cta3201;
+            parametroContableRepository.save(ParametroContable.builder()
+                .clave(CierreAnualService.CLAVE_RESULTADO_EJERCICIO).cuentaContable(cta3301).build());
+            parametroContableRepository.save(ParametroContable.builder()
+                .clave(CierreAnualService.CLAVE_UTILIDADES_RETENIDAS).cuentaContable(cta3201).build());
+            for (int mes : List.of(10, 11, 12)) {
+                PeriodoContable p = periodoRepository.save(PeriodoContable.builder().anio(2026).mes(mes)
+                    .estado(EstadoPeriodoContable.CERRADO).build());
+                LocalDate ini = LocalDate.of(2026, mes, 1);
+                LocalDate fin = ini.withDayOfMonth(ini.lengthOfMonth());
+                List<SaldoCuenta> bal = calculo.generarBalanceComprobacionSinCierreAnual(ini, fin);
+                BigDecimal debe = BigDecimal.ZERO;
+                BigDecimal haber = BigDecimal.ZERO;
+                for (SaldoCuenta sc : bal) {
+                    fotoRepository.save(PeriodoContableFoto.builder().periodo(p).cuentaId(sc.getCuenta().getIdCuenta())
+                        .cuentaCodigo(sc.getCuenta().getCodigo()).cuentaNombre(sc.getCuenta().getNombre())
+                        .totalDebe(sc.getDebe()).totalHaber(sc.getHaber()).saldo(sc.getSaldo())
+                        .saldoDeudor(sc.getSaldoDeudor()).saldoAcreedor(sc.getSaldoAcreedor()).fechaFoto(GENERADO).build());
+                    debe = debe.add(sc.getDebe());
+                    haber = haber.add(sc.getHaber());
+                }
+                fotoRepository.save(PeriodoContableFoto.builder().periodo(p).esTotalGeneral(true).cuentaNombre("TOTAL")
+                    .totalDebe(debe).totalHaber(haber).saldo(debe.subtract(haber)).saldoDeudor(debe).saldoAcreedor(haber)
+                    .fechaFoto(GENERADO).build());
+            }
+        });
+        return resultado;
     }
 
     // ------------------------------------------------------------------ apoyo

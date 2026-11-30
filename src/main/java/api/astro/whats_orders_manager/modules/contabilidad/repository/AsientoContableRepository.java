@@ -291,4 +291,15 @@ public interface AsientoContableRepository extends JpaRepository<AsientoContable
            "AND NOT EXISTS (SELECT r FROM AsientoContable r WHERE r.asientoRevertido = a AND r.notaFactura IS NULL)")
     List<api.astro.whats_orders_manager.modules.facturacion.model.Factura> findFacturasConVentaVigente(
         @Param("fechaInicio") LocalDate fechaInicio, @Param("fechaFin") LocalDate fechaFin);
+
+    /** T-069 (ADR-083 §2): conteo de asientos operativos (sin cierre anual) por estado en un rango. */
+    long countByEstadoAndFechaBetweenAndCierreAnualIdIsNull(EstadoAsiento estado, LocalDate desde, LocalDate hasta);
+
+    /** T-069: conteo de asientos operativos (sin cierre anual) en un rango, sin distinguir estado. */
+    long countByFechaBetweenAndCierreAnualIdIsNull(LocalDate desde, LocalDate hasta);
+
+    /** T-069: primera fecha de asiento operativo (sin cierre anual) dentro de un rango. */
+    @Query("SELECT MIN(a.fecha) FROM AsientoContable a " +
+           "WHERE a.fecha BETWEEN :desde AND :hasta AND a.cierreAnualId IS NULL")
+    Optional<LocalDate> findMinFechaOperativaEnRango(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }

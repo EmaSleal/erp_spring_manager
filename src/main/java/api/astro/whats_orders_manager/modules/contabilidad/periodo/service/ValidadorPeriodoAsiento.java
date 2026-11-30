@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.YearMonth;
 
 /**
@@ -90,6 +91,19 @@ public class ValidadorPeriodoAsiento {
         }
         PoliticaPeriodoCerrado regla = politica != null ? politica : PoliticaPeriodoCerrado.RECHAZAR;
         YearMonth mesContable = YearMonth.from(fechaContable);
+
+        if (regla == PoliticaPeriodoCerrado.EXCEPCION_CIERRE_ANUAL) {
+            boolean esFinDeAnio = fechaContable.getMonth() == Month.DECEMBER && fechaContable.getDayOfMonth() == 31;
+            boolean esInicioDeAnio = fechaContable.getMonth() == Month.JANUARY && fechaContable.getDayOfMonth() == 1;
+            if (!esFinDeAnio && !esInicioDeAnio) {
+                throw new IllegalArgumentException(
+                    "La política EXCEPCION_CIERRE_ANUAL solo aplica a fechas 31-12 o 01-01; recibida: " + fechaContable);
+            }
+            if (asiento != null) {
+                asiento.setFecha(fechaContable);
+            }
+            return fechaContable;
+        }
 
         if (regla == PoliticaPeriodoCerrado.RECHAZAR) {
             if (estaCerrado(mesContable)) {

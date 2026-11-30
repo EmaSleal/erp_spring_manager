@@ -1,9 +1,10 @@
 package api.astro.whats_orders_manager.modules.contabilidad.periodo.controller;
 
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.service.CierreAnualService;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.PeriodoContableService;
 import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
 import api.astro.whats_orders_manager.shared.service.MonedaService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -22,7 +23,6 @@ import java.util.List;
  */
 @Controller
 @RequestMapping("/contabilidad/periodos")
-@RequiredArgsConstructor
 public class PeriodoContableViewController {
 
     private static final String PERMISO_VER =
@@ -35,6 +35,30 @@ public class PeriodoContableViewController {
     private final PermisoService permisoService;
     private final MonedaService monedaService;
     private final Clock clock;
+    private final CierreAnualService cierreAnualService;
+
+    @Autowired
+    public PeriodoContableViewController(
+            PeriodoContableService periodoService,
+            PermisoService permisoService,
+            MonedaService monedaService,
+            Clock clock,
+            CierreAnualService cierreAnualService) {
+        this.periodoService = periodoService;
+        this.permisoService = permisoService;
+        this.monedaService = monedaService;
+        this.clock = clock;
+        this.cierreAnualService = cierreAnualService;
+    }
+
+    /** Constructor de compatibilidad para pruebas unitarias previas a T-069. */
+    public PeriodoContableViewController(
+            PeriodoContableService periodoService,
+            PermisoService permisoService,
+            MonedaService monedaService,
+            Clock clock) {
+        this(periodoService, permisoService, monedaService, clock, null);
+    }
 
     @GetMapping
     @PreAuthorize(PERMISO_VER)
@@ -59,6 +83,9 @@ public class PeriodoContableViewController {
         model.addAttribute("anioSeleccionado", anioSeleccionado);
         model.addAttribute("aniosDisponibles", anios);
         model.addAttribute("periodos", periodoService.listarAnio(anioSeleccionado));
+        if (cierreAnualService != null) {
+            model.addAttribute("cierreAnual", cierreAnualService.obtenerResumen(anioSeleccionado));
+        }
         model.addAttribute("historialGeneral", periodoService.obtenerHistorialGeneral());
         model.addAttribute("puedeCerrar",
             permisoService.tienePermisoPorCodigo(usuario, "CONTABILIDAD_PERIODO_CERRAR"));

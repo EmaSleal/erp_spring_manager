@@ -151,3 +151,58 @@ async function verFotoPeriodo(anio, mes, etiqueta) {
         cont.textContent = 'No se pudo cargar la foto del período.';
     }
 }
+
+// ============================================
+// CIERRE ANUAL (ADR-080 §5)
+// ============================================
+
+let anioCierreSeleccionado = null;
+
+async function confirmarCierreAnual(anio) {
+    const anioNum = Number(anio);
+    const { isConfirmed } = await Swal.fire({
+        title: `¿Ejecutar cierre anual ${anioNum}?`,
+        text: `Se contabilizarán el asiento de cierre al 31-12-${anioNum} y el traslado al 01-01-${anioNum + 1}.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, cerrar año',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!isConfirmed) return;
+    try {
+        await httpPost(`/api/contabilidad/cierre-anual/${anioNum}/cerrar`, {});
+        showToast('success', `Cierre anual ${anioNum} ejecutado exitosamente`);
+        setTimeout(() => location.reload(), 900);
+    } catch (e) {
+        // Error ya mostrado por common.js
+    }
+}
+
+function abrirModalRevertirCierreAnual(anio) {
+    anioCierreSeleccionado = Number(anio);
+    document.getElementById('revertirAnualEtiqueta').textContent = String(anioCierreSeleccionado);
+    document.getElementById('txtMotivoReversionAnual').value = '';
+    const err = document.getElementById('errorMotivoReversionAnual');
+    err.textContent = '';
+    err.style.display = 'none';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRevertirCierreAnual')).show();
+}
+
+async function confirmarReversionCierreAnual() {
+    const motivo = (document.getElementById('txtMotivoReversionAnual').value || '').trim();
+    const err = document.getElementById('errorMotivoReversionAnual');
+    if (motivo.length < 10 || motivo.length > 300) {
+        err.textContent = 'El motivo es obligatorio y debe tener entre 10 y 300 caracteres.';
+        err.style.display = 'block';
+        return;
+    }
+    err.textContent = '';
+    err.style.display = 'none';
+    try {
+        await httpPost(`/api/contabilidad/cierre-anual/${anioCierreSeleccionado}/revertir`, { motivo });
+        showToast('success', `Cierre anual ${anioCierreSeleccionado} revertido exitosamente`);
+        setTimeout(() => location.reload(), 900);
+    } catch (e) {
+        // Error ya mostrado por common.js
+    }
+}

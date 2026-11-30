@@ -129,6 +129,145 @@
                 </div>
             </div>
 
+            <!-- Panel Cierre anual AAAA (ADR-080 §5) -->
+            <div class="card border-0 shadow-sm mb-4" id="panelCierreAnual" th:if="${cierreAnual != null}">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h5 class="mb-0">
+                            <i class="fas fa-book-open text-module-contabilidad me-2"></i>
+                            Cierre anual <span th:text="${cierreAnual.anio}">2026</span>
+                            <span class="badge ms-2"
+                                  th:classappend="${cierreAnual.vigente ? 'bg-secondary' : 'bg-info text-dark'}"
+                                  th:text="${cierreAnual.vigente ? 'CERRADO' : 'PENDIENTE'}">PENDIENTE</span>
+                        </h5>
+                        <small class="text-muted">
+                            Lleva ingresos y egresos a <span th:text="${cierreAnual.cuentaResultadoCodigo}">3.3.01</span> al 31-12 y traslada a <span th:text="${cierreAnual.cuentaRetenidasCodigo}">3.2.01</span> el 01-01 del año siguiente.
+                        </small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-module-contabilidad btn-sm" id="btnEjecutarCierreAnual"
+                                th:if="${puedeCerrar and !cierreAnual.vigente}"
+                                th:disabled="${!cierreAnual.puedeCerrar}"
+                                th:attr="data-anio=${cierreAnual.anio}"
+                                onclick="confirmarCierreAnual(this.dataset.anio)">
+                            <i class="fas fa-lock me-1"></i>Ejecutar cierre anual
+                        </button>
+                        <button type="button" class="btn btn-outline-warning btn-sm" id="btnRevertirCierreAnual"
+                                th:if="${puedeReabrir and cierreAnual.puedeRevertir}"
+                                th:attr="data-anio=${cierreAnual.anio}"
+                                onclick="abrirModalRevertirCierreAnual(this.dataset.anio)">
+                            <i class="fas fa-undo me-1"></i>Revertir cierre anual
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Estado de los 12 meses -->
+                    <div class="mb-3">
+                        <div class="small fw-semibold text-muted mb-2">Estado de los 12 meses:</div>
+                        <div class="d-flex flex-wrap gap-2" id="cierreAnualMeses">
+                            <span th:each="m : ${cierreAnual.meses}" class="badge"
+                                  th:classappend="${m.estado.name() == 'CERRADO' ? 'bg-secondary' : (m.tieneAsientos ? 'bg-warning text-dark' : 'bg-light text-dark border')}"
+                                  th:text="${m.etiqueta + ' · ' + m.estado.name()}">01-2026 · ABIERTO</span>
+                        </div>
+                    </div>
+
+                    <!-- Resumen vigente o bloqueantes -->
+                    <div class="alert alert-secondary small mb-3" th:if="${cierreAnual.vigente}" id="cierreAnualVigenteInfo">
+                        Cierre anual vigente.
+                        Asiento de cierre: <strong th:text="${cierreAnual.asientoCierreNumero ?: '-'}">ASI-2026-0001</strong>
+                        <span th:if="${cierreAnual.asientoTrasladoNumero != null}">
+                            · Asiento de traslado: <strong th:text="${cierreAnual.asientoTrasladoNumero}">ASI-2027-0001</strong>
+                        </span>
+                        · Resultado neto:
+                        <strong th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(cierreAnual.resultadoNeto, 1, 'COMMA', 2, 'POINT')}">₡0.00</strong>
+                    </div>
+
+                    <div class="alert alert-warning small mb-3" th:if="${!cierreAnual.vigente and !#lists.isEmpty(cierreAnual.bloqueantes)}" id="cierreAnualBloqueantes">
+                        <strong>Requisitos pendientes para ejecutar el cierre anual:</strong>
+                        <ul class="mb-0 mt-1">
+                            <li th:each="b : ${cierreAnual.bloqueantes}" th:text="${b}">Bloqueante</li>
+                        </ul>
+                    </div>
+
+                    <!-- Vista previa de cuentas de resultado -->
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm table-hover align-middle mb-0" id="tablaPreviewCierreAnual">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Cuenta</th>
+                                    <th>Tipo</th>
+                                    <th class="text-end">Saldo</th>
+                                    <th class="text-end">Debe (cierre)</th>
+                                    <th class="text-end">Haber (cierre)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:if="${#lists.isEmpty(cierreAnual.cuentasResultado)}">
+                                    <td colspan="6" class="text-center text-muted py-2">Sin saldos en cuentas de ingresos o egresos para este año.</td>
+                                </tr>
+                                <tr th:each="c : ${cierreAnual.cuentasResultado}">
+                                    <td th:text="${c.codigo}">4.1.01.001</td>
+                                    <td th:text="${c.nombre}">Ingresos por Ventas</td>
+                                    <td><span class="badge bg-light text-dark border" th:text="${c.tipo}">INGRESO</span></td>
+                                    <td class="text-end" th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(c.saldoPorNaturaleza, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end" th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(c.montoDebeCierre, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end" th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(c.montoHaberCierre, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                </tr>
+                            </tbody>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td colspan="3">
+                                        Resultado neto hacia <span th:text="${cierreAnual.cuentaResultadoCodigo + ' ' + cierreAnual.cuentaResultadoNombre}">3.3.01</span>
+                                        → <span th:text="${cierreAnual.cuentaRetenidasCodigo + ' ' + cierreAnual.cuentaRetenidasNombre}">3.2.01</span>
+                                    </td>
+                                    <td class="text-end" id="cierreAnualResultadoNeto"
+                                        th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(cierreAnual.resultadoNeto, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td colspan="2"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- Historial del cierre anual -->
+                    <div th:if="${!#lists.isEmpty(cierreAnual.historial)}">
+                        <div class="small fw-semibold text-muted mb-2">Historial de cierre anual <span th:text="${cierreAnual.anio}">2026</span>:</div>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0" id="tablaHistorialCierreAnual">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Estado</th>
+                                        <th>Asiento cierre</th>
+                                        <th>Asiento traslado</th>
+                                        <th class="text-end">Resultado</th>
+                                        <th>Cerrado por / fecha</th>
+                                        <th>Reversión</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="h : ${cierreAnual.historial}">
+                                        <td>
+                                            <span class="badge"
+                                                  th:classappend="${h.estado.name() == 'VIGENTE' ? 'bg-secondary' : 'bg-warning text-dark'}"
+                                                  th:text="${h.estado.name()}">VIGENTE</span>
+                                        </td>
+                                        <td th:text="${h.asientoCierreNumero ?: '-'}">-</td>
+                                        <td th:text="${h.asientoTrasladoNumero ?: '-'}">-</td>
+                                        <td class="text-end" th:text="${(simboloMoneda ?: '₡') + #numbers.formatDecimal(h.resultadoNeto, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                        <td class="small" th:text="${h.cerradoPorNombre + ' · ' + #temporals.format(h.fechaCierre, 'dd/MM/yyyy HH:mm')}">-</td>
+                                        <td class="small text-muted">
+                                            <span th:if="${h.fechaReversion != null}"
+                                                  th:text="${h.revertidoPorNombre + ' (' + #temporals.format(h.fechaReversion, 'dd/MM/yyyy HH:mm') + '): ' + h.motivoReversion}">-</span>
+                                            <span th:if="${h.fechaReversion == null}">—</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Historial inmutable -->
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white">
@@ -239,6 +378,33 @@
                 <div class="modal-body" id="fotoContenido"></div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Reversión de cierre anual con motivo obligatorio -->
+    <div class="modal fade" id="modalRevertirCierreAnual" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-undo me-2"></i>Revertir cierre anual <span id="revertirAnualEtiqueta"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">
+                        Se generarán las reversiones de los asientos de cierre (31-12) y traslado (01-01) con sus mismas fechas. El motivo es obligatorio (10 a 300 caracteres).
+                    </p>
+                    <label for="txtMotivoReversionAnual" class="form-label fw-semibold">Motivo de la reversión</label>
+                    <textarea id="txtMotivoReversionAnual" class="form-control" rows="3" minlength="10" maxlength="300"
+                              placeholder="Describa el motivo por el cual se revierte el cierre anual..."></textarea>
+                    <div class="invalid-feedback d-block" id="errorMotivoReversionAnual" style="display: none !important;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-warning" onclick="confirmarReversionCierreAnual()">
+                        <i class="fas fa-undo me-1"></i>Confirmar reversión
+                    </button>
                 </div>
             </div>
         </div>

@@ -42,7 +42,8 @@ import java.util.List;
     @Index(name = "idx_asiento_nota_factura", columnList = "nota_factura_id"),
     @Index(name = "idx_asiento_pago", columnList = "pago_id"),
     @Index(name = "idx_asiento_cpp", columnList = "cuenta_por_pagar_id"),
-    @Index(name = "idx_asiento_pago_proveedor", columnList = "pago_proveedor_id")
+    @Index(name = "idx_asiento_pago_proveedor", columnList = "pago_proveedor_id"),
+    @Index(name = "idx_asiento_cierre_anual", columnList = "cierre_anual_id")
 })
 @Getter
 @Setter
@@ -165,6 +166,13 @@ public class AsientoContable {
     @JoinColumn(name = "asiento_revertido_id")
     private AsientoContable asientoRevertido;
 
+    /**
+     * Cierre anual que originó este asiento (cierre al 31-12, traslado al 01-01 o sus reversiones; ADR-083 §1).
+     * Criterio único de exclusión en Estado de Resultados, panel, foto mensual y controles de conciliación.
+     */
+    @Column(name = "cierre_anual_id")
+    private Long cierreAnualId;
+
     // ==================== AUDITORÍA ====================
     
     @CreatedBy
@@ -259,6 +267,9 @@ public class AsientoContable {
         }
         if (asientoRevertido != null) {
             return "El asiento " + numero + " es una reversión y no puede revertirse";
+        }
+        if (cierreAnualId != null) {
+            return "Este asiento pertenece a un cierre anual; revierta el cierre anual desde Períodos y cierre";
         }
         String[] documento = documentoOrigen();
         if (documento != null) {

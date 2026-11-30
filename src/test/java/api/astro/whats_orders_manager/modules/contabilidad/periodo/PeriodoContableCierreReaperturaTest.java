@@ -3,6 +3,8 @@ package api.astro.whats_orders_manager.modules.contabilidad.periodo;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.EstadoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.TipoCuenta;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.enums.EstadoCierreAnual;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.cierreanual.repository.CierreAnualRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.dto.PeriodoMensualDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.AccionPeriodoContable;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.enums.EstadoPeriodoContable;
@@ -88,9 +90,9 @@ class PeriodoContableCierreReaperturaTest {
 
         lenient().when(asientoRepository.findMinFechaAsiento()).thenReturn(Optional.of(LocalDate.of(2026, 11, 1)));
         lenient().when(asientoRepository.countByEstadoAndFechaBetween(eq(EstadoAsiento.BORRADOR), any(), any())).thenReturn(0L);
-        lenient().when(asientoRepository.countByEstadoAndFechaBetween(eq(EstadoAsiento.CONTABILIZADO), any(), any())).thenReturn(3L);
+        lenient().when(asientoRepository.countByEstadoAndFechaBetweenAndCierreAnualIdIsNull(eq(EstadoAsiento.CONTABILIZADO), any(), any())).thenReturn(3L);
         lenient().when(notaFacturaRepository.countByEstadoAndFechaContableBetween(eq(EstadoNotaFactura.EN_TRAMITE), any(), any())).thenReturn(0L);
-        lenient().when(detalleRepository.calcularTotalesPeriodo(any(), any()))
+        lenient().when(detalleRepository.calcularTotalesPeriodoSinCierreAnual(any(), any()))
             .thenReturn(new Object[]{new BigDecimal("50000.00"), new BigDecimal("50000.00")});
         lenient().when(periodoRepository.save(any())).thenAnswer(inv -> {
             PeriodoContable p = inv.getArgument(0);
@@ -175,7 +177,7 @@ class PeriodoContableCierreReaperturaTest {
     @Test
     @DisplayName("Criterio 11e: falla si el balance de comprobación del mes no cuadra")
     void cerrar_balanceDescuadrado_falla() {
-        when(detalleRepository.calcularTotalesPeriodo(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+        when(detalleRepository.calcularTotalesPeriodoSinCierreAnual(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
             .thenReturn(new Object[]{new BigDecimal("50000.00"), new BigDecimal("49500.00")});
 
         assertThatThrownBy(() -> service.cerrarPeriodo(2026, 11, 1, "admin"))
@@ -210,7 +212,7 @@ class PeriodoContableCierreReaperturaTest {
             new CalculoContableService.SaldoCuenta(cxc, new BigDecimal("50000.00"), BigDecimal.ZERO),
             new CalculoContableService.SaldoCuenta(ventas, BigDecimal.ZERO, new BigDecimal("50000.00"))
         );
-        when(calculoContableService.generarBalanceComprobacion(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+        when(calculoContableService.generarBalanceComprobacionSinCierreAnual(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
             .thenReturn(balance);
 
         PeriodoContable cerrado = service.cerrarPeriodo(2026, 11, 7, "Emanuel");
@@ -277,6 +279,26 @@ class PeriodoContableCierreReaperturaTest {
         verify(historialRepository).save(histCaptor.capture());
         assertThat(histCaptor.getValue().getAccion()).isEqualTo(AccionPeriodoContable.REAPERTURA);
         assertThat(histCaptor.getValue().getMotivo()).isEqualTo("Ajuste solicitado por el contador");
+    }
+
+    @Test
+    @DisplayName("T-069 criterio 7: reabrir diciembre de N falla mientras el cierre anual de N esté VIGENTE")
+    void reabrirDiciembre_conCierreAnualVigente_falla() {
+        CierreAnualRepository cierreAnualRepo = mock(CierreAnualRepository.class);
+        PeriodoContableService conCierreAnual = new PeriodoContableService(
+            periodoRepository, fotoRepository, historialRepository, asientoRepository, detalleRepository,
+            calculoContableService, reglas, usuarioRepository, actividadService, CLOCK_FIJO, cierreAnualRepo);
+
+        PeriodoContable dic = PeriodoContable.builder().id(12L).anio(2026).mes(12).estado(EstadoPeriodoContable.CERRADO).build();
+        when(periodoRepository.findByAnioAndMesForUpdate(2026, 12)).thenReturn(Optional.of(dic));
+        when(periodoRepository.findFirstByEstadoOrderByAnioDescMesDesc(EstadoPeriodoContable.CERRADO))
+            .thenReturn(Optional.of(dic));
+        when(cierreAnualRepo.existsByAnioAndEstado(2026, EstadoCierreAnual.VIGENTE)).thenReturn(true);
+
+        assertThatThrownBy(() -> conCierreAnual.reabrirPeriodo(2026, 12, "Ajuste tardío de diciembre", 1, "Emanuel"))
+            .isInstanceOf(PeriodoContableOperacionException.class)
+            .hasMessageContaining("diciembre de 2026")
+            .hasMessageContaining("cierre anual 2026");
     }
 
     @Test

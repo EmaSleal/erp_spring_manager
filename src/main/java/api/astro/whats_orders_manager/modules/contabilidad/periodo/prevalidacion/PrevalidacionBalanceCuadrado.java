@@ -23,7 +23,7 @@ public class PrevalidacionBalanceCuadrado implements PrevalidacionCierre {
 
     @Override
     public Optional<String> validar(YearMonth periodo, LocalDate hoy) {
-        Object[] totales = extraerFilaTotales(detalleRepository.calcularTotalesPeriodo(
+        Object[] totales = extraerFilaTotales(detalleRepository.calcularTotalesPeriodoSinCierreAnual(
             periodo.atDay(1), periodo.atEndOfMonth()));
         BigDecimal debe = aBigDecimal(totales != null && totales.length > 0 ? totales[0] : null);
         BigDecimal haber = aBigDecimal(totales != null && totales.length > 1 ? totales[1] : null);
