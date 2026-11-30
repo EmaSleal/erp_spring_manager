@@ -277,4 +277,15 @@ public interface AsientoContableRepository extends JpaRepository<AsientoContable
     @Query("SELECT a FROM AsientoContable a WHERE a.estado = 'BORRADOR' " +
            "AND a.fechaCreacion < :fechaLimite")
     List<AsientoContable> findBorradoresAntiguos(@Param("fechaLimite") LocalDate fechaLimite);
+
+    /**
+     * T-068: facturas con un asiento de venta vigente (contabilizado, no revertido) fechado en el rango: la misma
+     * población que las ventas de los libros.
+     */
+    @Query("SELECT DISTINCT a.factura FROM AsientoContable a WHERE a.tipo = 'AUTOMATICO_VENTA' " +
+           "AND a.estado = 'CONTABILIZADO' AND a.fecha BETWEEN :fechaInicio AND :fechaFin " +
+           "AND a.asientoRevertido IS NULL AND a.factura IS NOT NULL " +
+           "AND NOT EXISTS (SELECT r FROM AsientoContable r WHERE r.asientoRevertido = a)")
+    List<api.astro.whats_orders_manager.modules.facturacion.model.Factura> findFacturasConVentaVigente(
+        @Param("fechaInicio") LocalDate fechaInicio, @Param("fechaFin") LocalDate fechaFin);
 }

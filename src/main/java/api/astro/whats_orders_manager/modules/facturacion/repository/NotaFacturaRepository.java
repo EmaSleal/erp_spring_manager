@@ -61,4 +61,9 @@ public interface NotaFacturaRepository extends JpaRepository<NotaFactura, Long>,
     long countByEstadoAndFechaContableBetween(EstadoNotaFactura estado,
                                               java.time.LocalDate fechaInicio,
                                               java.time.LocalDate fechaFin);
+
+    /** T-068: notas de un tipo y estado atribuidas a un período fiscal AAAA-MM (ADR-050). */
+    List<NotaFactura> findByTipoAndEstadoAndPeriodoFiscalAtribucion(
+        api.astro.whats_orders_manager.modules.facturacion.enums.TipoNotaFactura tipo, EstadoNotaFactura estado,
+        String periodoFiscalAtribucion);
 }

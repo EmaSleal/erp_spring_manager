@@ -200,6 +200,15 @@ public interface DetalleAsientoRepository extends JpaRepository<DetalleAsiento, 
     @Query("DELETE FROM DetalleAsiento d WHERE d.asiento.idAsiento = :asientoId")
     void deleteByAsientoId(@Param("asientoId") Long asientoId);
 
-
-
+    /**
+     * T-068: líneas de los asientos CONTABILIZADOS del rango para el libro diario, por fecha, número y línea.
+     * @param fechaInicio Fecha de inicio
+     * @param fechaFin Fecha de fin
+     * @return Líneas con el asiento y la cuenta cargados
+     */
+    @Query("SELECT d FROM DetalleAsiento d JOIN FETCH d.asiento a JOIN FETCH d.cuenta " +
+           "WHERE a.fecha BETWEEN :fechaInicio AND :fechaFin AND a.estado = 'CONTABILIZADO' " +
+           "ORDER BY a.fecha, a.numero, d.idDetalle")
+    List<DetalleAsiento> obtenerDiarioPeriodo(@Param("fechaInicio") LocalDate fechaInicio,
+                                              @Param("fechaFin") LocalDate fechaFin);
 }

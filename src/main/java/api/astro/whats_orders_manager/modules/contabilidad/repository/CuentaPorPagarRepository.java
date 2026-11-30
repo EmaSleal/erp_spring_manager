@@ -71,4 +71,9 @@ public interface CuentaPorPagarRepository extends JpaRepository<CuentaPorPagar, 
     @Query("SELECT c FROM CuentaPorPagar c JOIN FETCH c.proveedor LEFT JOIN FETCH c.ordenCompra "
          + "WHERE c.estado IN ('PENDIENTE', 'PARCIAL') AND c.fechaVencimiento < :hoy ORDER BY c.fechaVencimiento ASC")
     List<CuentaPorPagar> findVencidasConRelaciones(LocalDate hoy);
+
+    /** T-068: compras no anuladas cuya fecha de comprobante (o de emisión, si falta) cae en el rango. */
+    @Query("SELECT c FROM CuentaPorPagar c WHERE c.estado <> :anulada "
+        + "AND COALESCE(c.fechaComprobante, c.fechaEmision) BETWEEN :desde AND :hasta ORDER BY c.id")
+    List<CuentaPorPagar> findParaIvaPorTarifa(LocalDate desde, LocalDate hasta, EstadoCuentaPorPagar anulada);
 }
