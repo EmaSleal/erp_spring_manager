@@ -112,3 +112,10 @@ Motivos (lista cerrada en v1): `SIN_IDENTIFICACION`, `PROVEEDOR_NO_ENCONTRADO`, 
 ## 8. Fuera de la versión 1
 
 USD; PDF y XML (el XML del proveedor, P-118, entrará por el mismo servicio y es la fuente exacta de tarifas); notas de crédito de proveedores (P-135); compras a crédito; gastos no comerciales (ADR-077 §8).
+
+
+## Adenda 2026-11-30 — estado y acceso (ADR-085, ADR-086)
+
+- El contrato v1 quedó **aceptado** (ADR-085).
+- Sustituye la «restricción de origen» de la sección 2: la ruta `/api/integraciones/gastos/*` se protege con **Cloudflare Access** (política Service Auth con un token de servicio dedicado al bot). Cada petición del bot lleva, además de `Authorization: Bearer`, las cabeceras `CF-Access-Client-Id` y `CF-Access-Client-Secret`, tomadas de `ERP_CF_ACCESS_CLIENT_ID` y `ERP_CF_ACCESS_CLIENT_SECRET` en `/srv/gastos/gastos-bot.env`. No se restringe por IP.
+- Si Cloudflare rechaza la petición (normalmente 403 con página HTML, o una redirección a la pantalla de login de Access), el bot la trata como 401/403: no reintenta y alerta al administrador.
