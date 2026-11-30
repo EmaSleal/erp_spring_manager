@@ -1,5 +1,6 @@
 package api.astro.whats_orders_manager.modules.contabilidad.controller;
 
+import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService;
 import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
 import api.astro.whats_orders_manager.shared.service.MonedaService;
@@ -32,6 +33,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -126,7 +128,8 @@ class ReportesSimboloMonedaViewTest {
     void setUp() {
         reset(permisoService, calculo, monedaService);
         when(permisoService.tienePermisoPorCodigo(anyString(), anyString())).thenReturn(true);
-        when(monedaService.obtenerSimboloMoneda()).thenReturn("₡");
+        // Facturación configurada en USD con símbolo «$»: la contabilidad no debe heredarlo (ADR-082 §1)
+        when(monedaService.obtenerSimboloMoneda()).thenReturn("$");
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -181,9 +184,8 @@ class ReportesSimboloMonedaViewTest {
     }
 
     @Test
-    @DisplayName("el símbolo sale de MonedaService (moneda funcional configurada), no de un valor fijo")
-    void simboloConfigurado_seMuestra() throws Exception {
-        when(monedaService.obtenerSimboloMoneda()).thenReturn("€");
+    @DisplayName("con facturación en USD («$») los reportes contables siguen mostrando ₡ (ADR-082 §1)")
+    void facturacionEnDolares_noAfectaAlEstadoDeResultados() throws Exception {
         Map<String, Object> estado = new HashMap<>();
         estado.put("ingresos", List.of());
         estado.put("egresos", List.of());
@@ -193,7 +195,47 @@ class ReportesSimboloMonedaViewTest {
 
         String html = render("/contabilidad/reportes/estado-resultados?fechaInicio=2026-10-01&fechaFin=2026-10-31");
 
-        assertThat(html).contains("€10.00").doesNotContain("₡10.00");
+        assertThat(html).contains("₡10.00").doesNotContainPattern("\\$\\s*[0-9]");
+    }
+
+    @Test
+    @DisplayName("libro mayor: montos con ₡ aunque facturación use «$»")
+    void libroMayor_usaSimboloFuncional() throws Exception {
+        when(calculo.obtenerLibroMayor(eq(7L), any(), any())).thenReturn(List.of(
+                new CalculoContableService.MovimientoCuenta(LocalDate.of(2026, 10, 5), "ASI-001", "Venta",
+                        new BigDecimal("1500.50"), BigDecimal.ZERO, new BigDecimal("1500.50"))));
+
+        String html = render("/contabilidad/reportes/libro-mayor?cuentaId=7&fechaInicio=2026-10-01&fechaFin=2026-10-31");
+
+        assertThat(html).contains("₡1,500.50").contains("₡0.00");
+        assertThat(html).doesNotContainPattern("\\$\\s*[0-9]");
+    }
+
+    @Test
+    @DisplayName("balance de comprobación: montos con ₡ aunque facturación use «$»")
+    void balanceComprobacion_usaSimboloFuncional() throws Exception {
+        CuentaContable cuenta = new CuentaContable();
+        cuenta.setCodigo("1.1");
+        cuenta.setNombre("Caja");
+        when(calculo.generarBalanceComprobacion(any(), any())).thenReturn(List.of(
+                new CalculoContableService.SaldoCuenta(cuenta, new BigDecimal("2500.00"), new BigDecimal("500.00"))));
+
+        String html = render("/contabilidad/reportes/balance-comprobacion?fechaInicio=2026-10-01&fechaFin=2026-10-31");
+
+        assertThat(html).contains("₡2,500.00").contains("₡500.00").contains("₡2,000.00");
+        assertThat(html).contains("data-simbolo=\"₡\"");
+        assertThat(html).doesNotContainPattern("\\$\\s*[0-9]").doesNotContain("'$'");
+    }
+
+    @Test
+    @DisplayName("las plantillas libro-mayor y balance-comprobacion no llevan «$» fijo")
+    void plantillas_sinSimboloFijo() throws Exception {
+        for (String t : List.of("libro-mayor", "balance-comprobacion")) {
+            String fuente = new String(getClass().getResourceAsStream(
+                    "/templates/modules/contabilidad/reportes/" + t + ".html").readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(fuente).as(t).doesNotContain("'$'").doesNotContain("$0.00");
+        }
     }
 
     @Test

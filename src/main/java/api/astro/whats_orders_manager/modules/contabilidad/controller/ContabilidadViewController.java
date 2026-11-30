@@ -123,7 +123,7 @@ public class ContabilidadViewController {
         // Alta de CxP manual (ADR-016): proveedores activos y monedas del modal
         model.addAttribute("proveedores", proveedorService.findActivos());
         model.addAttribute("monedas", MonedaFE.values());
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
 
         return "modules/contabilidad/cuentas-pagar";
     }

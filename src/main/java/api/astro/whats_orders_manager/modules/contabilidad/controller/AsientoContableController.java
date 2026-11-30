@@ -52,7 +52,7 @@ public class AsientoContableController {
     @PreAuthorize("@permisoService.tienePermisoPorCodigo(#authentication.name, 'CONTABILIDAD_VER')")
     public String listar(Authentication authentication, Model model) {
         log.info("Accediendo a la vista de asientos contables");
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         return "modules/contabilidad/asientos/listar";
     }
     
@@ -74,7 +74,7 @@ public class AsientoContableController {
         model.addAttribute("esEdicion", false);
         model.addAttribute("tiposAsiento", tiposManuales());
         model.addAttribute("fechaActual", LocalDate.now());
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/asientos/form";
     }
@@ -97,7 +97,7 @@ public class AsientoContableController {
         model.addAttribute("asiento", asientoMapper.toDTO(asiento));
         model.addAttribute("tiposAsiento", tiposManuales());
         model.addAttribute("esEdicion", true);
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/asientos/form";
     }
@@ -114,7 +114,7 @@ public class AsientoContableController {
             .orElseThrow(() -> new IllegalArgumentException("Asiento no encontrado"));
         
         model.addAttribute("asiento", asientoMapper.toDTO(asiento));
-        model.addAttribute("simboloMoneda", monedaService.obtenerSimboloMoneda());
+        model.addAttribute("simboloMoneda", MonedaService.SIMBOLO_FUNCIONAL);
         
         return "modules/contabilidad/asientos/detalle";
     }

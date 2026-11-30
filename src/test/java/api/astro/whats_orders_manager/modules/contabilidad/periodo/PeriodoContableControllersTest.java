@@ -233,7 +233,6 @@ class PeriodoContableControllersTest {
         when(periodoService.obtenerHistorialGeneral()).thenReturn(List.of());
         when(permisoService.tienePermisoPorCodigo("admin@test.com", "CONTABILIDAD_PERIODO_CERRAR")).thenReturn(true);
         when(permisoService.tienePermisoPorCodigo("admin@test.com", "CONTABILIDAD_PERIODO_REABRIR")).thenReturn(false);
-        when(monedaService.obtenerSimboloMoneda()).thenReturn("₡");
 
         PeriodoContableViewController viewCtrl = new PeriodoContableViewController(
             periodoService, permisoService, monedaService, CLOCK_FIJO);
@@ -244,6 +243,8 @@ class PeriodoContableControllersTest {
         assertThat(model.getAttribute("puedeCerrar")).isEqualTo(true);
         assertThat(model.getAttribute("puedeReabrir")).isEqualTo(false);
         assertThat((List<?>) model.getAttribute("periodos")).hasSize(1);
+        // T-067: símbolo funcional fijo, independiente de la facturación («$» en este escenario)
+        assertThat(model.getAttribute("simboloMoneda")).isEqualTo("₡");
 
         // Tarjeta en /contabilidad
         ContabilidadViewController contaCtrl = new ContabilidadViewController(

@@ -41,7 +41,7 @@
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-sm table-hover">
+                        <table class="table table-sm table-hover" id="tablaBalance" th:attr="data-simbolo=${simboloMoneda}">
                             <thead class="table-light">
                                 <tr>
                                     <th>Código</th>
@@ -56,19 +56,19 @@
                                 <tr th:each="saldo : ${saldos}">
                                     <td><code th:text="${saldo.cuenta.codigo}">1.1</code></td>
                                     <td th:text="${saldo.cuenta.nombre}">Nombre Cuenta</td>
-                                    <td class="text-end" th:text="'$' + ${#numbers.formatDecimal(saldo.debe, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                                    <td class="text-end" th:text="'$' + ${#numbers.formatDecimal(saldo.haber, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                                    <td class="text-end" th:text="${saldo.saldo > 0 ? '$' + #numbers.formatDecimal(saldo.saldo, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
-                                    <td class="text-end" th:text="${saldo.saldo < 0 ? '$' + #numbers.formatDecimal(-saldo.saldo, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+                                    <td class="text-end" th:text="${simboloMoneda} + ${#numbers.formatDecimal(saldo.debe, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end" th:text="${simboloMoneda} + ${#numbers.formatDecimal(saldo.haber, 1, 'COMMA', 2, 'POINT')}">₡0.00</td>
+                                    <td class="text-end" th:text="${saldo.saldo > 0 ? simboloMoneda + #numbers.formatDecimal(saldo.saldo, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+                                    <td class="text-end" th:text="${saldo.saldo < 0 ? simboloMoneda + #numbers.formatDecimal(-saldo.saldo, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
                                 </tr>
                             </tbody>
                             <tfoot class="table-light fw-bold">
                                 <tr>
                                     <td colspan="2" class="text-end">TOTALES:</td>
-                                    <td class="text-end" id="totalDebe">$0.00</td>
-                                    <td class="text-end" id="totalHaber">$0.00</td>
-                                    <td class="text-end" id="totalDeudor">$0.00</td>
-                                    <td class="text-end" id="totalAcreedor">$0.00</td>
+                                    <td class="text-end" id="totalDebe">₡0.00</td>
+                                    <td class="text-end" id="totalHaber">₡0.00</td>
+                                    <td class="text-end" id="totalDeudor">₡0.00</td>
+                                    <td class="text-end" id="totalAcreedor">₡0.00</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -86,25 +86,26 @@
         });
         
         function calcularTotalesBalance() {
+            const simbolo = document.getElementById('tablaBalance').dataset.simbolo || '₡';
             const filas = document.querySelectorAll('tbody tr');
             let totalDebe = 0, totalHaber = 0, totalDeudor = 0, totalAcreedor = 0;
             
             filas.forEach(fila => {
                 const celdas = fila.querySelectorAll('td');
-                totalDebe += parseFloat(celdas[2].textContent.replace(/[$,]/g, '')) || 0;
-                totalHaber += parseFloat(celdas[3].textContent.replace(/[$,]/g, '')) || 0;
+                totalDebe += parseFloat(celdas[2].textContent.replace(/[^0-9.\-]/g, '')) || 0;
+                totalHaber += parseFloat(celdas[3].textContent.replace(/[^0-9.\-]/g, '')) || 0;
                 
-                const deudor = celdas[4].textContent.trim() !== '-' ? parseFloat(celdas[4].textContent.replace(/[$,]/g, '')) : 0;
-                const acreedor = celdas[5].textContent.trim() !== '-' ? parseFloat(celdas[5].textContent.replace(/[$,]/g, '')) : 0;
+                const deudor = celdas[4].textContent.trim() !== '-' ? parseFloat(celdas[4].textContent.replace(/[^0-9.\-]/g, '')) : 0;
+                const acreedor = celdas[5].textContent.trim() !== '-' ? parseFloat(celdas[5].textContent.replace(/[^0-9.\-]/g, '')) : 0;
                 
                 totalDeudor += deudor;
                 totalAcreedor += acreedor;
             });
             
-            document.getElementById('totalDebe').textContent = '$' + totalDebe.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            document.getElementById('totalHaber').textContent = '$' + totalHaber.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            document.getElementById('totalDeudor').textContent = '$' + totalDeudor.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            document.getElementById('totalAcreedor').textContent = '$' + totalAcreedor.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('totalDebe').textContent = simbolo + totalDebe.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('totalHaber').textContent = simbolo + totalHaber.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('totalDeudor').textContent = simbolo + totalDeudor.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('totalAcreedor').textContent = simbolo + totalAcreedor.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         }
     </script>
 </body>

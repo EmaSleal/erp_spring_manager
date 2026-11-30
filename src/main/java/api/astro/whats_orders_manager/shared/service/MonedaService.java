@@ -21,29 +21,35 @@ public class MonedaService {
     
     private final ConfiguracionFacturacionService configuracionFacturacionService;
     
+    /** Símbolo de la moneda funcional de la contabilidad (CRC, ADR-056). */
+    public static final String SIMBOLO_FUNCIONAL = "₡";
+
     /**
-     * Obtiene el símbolo de moneda desde la configuración activa.
-     * 
-     * @return Símbolo de moneda (₡, $, €, etc.)
+     * Símbolo fijo de la moneda funcional (CRC). No lee la configuración de facturación;
+     * lo usan las vistas y reportes contables (ADR-082 §1).
+     */
+    public String simboloFuncional() {
+        return SIMBOLO_FUNCIONAL;
+    }
+
+    /**
+     * Obtiene el símbolo de moneda de facturación: el símbolo personalizado de la configuración
+     * activa si no está vacío; si no, el derivado del código; sin configuración, ₡.
      */
     public String obtenerSimboloMoneda() {
         try {
             var config = configuracionFacturacionService.getConfiguracionActiva();
             if (config.isPresent()) {
-                String moneda = config.get().getMoneda();
-                if (moneda != null) {
-                    return obtenerSimboloPorCodigo(moneda);
+                String personalizado = config.get().getSimboloMoneda();
+                if (personalizado != null && !personalizado.trim().isEmpty()) {
+                    return personalizado.trim();
                 }
-                // Si tiene símbolo personalizado, usarlo
-                String simboloPersonalizado = config.get().getSimboloMoneda();
-                if (simboloPersonalizado != null && !simboloPersonalizado.trim().isEmpty()) {
-                    return simboloPersonalizado;
-                }
+                return obtenerSimboloPorCodigo(config.get().getMoneda());
             }
         } catch (Exception e) {
             log.warn("Error al obtener símbolo de moneda, usando predeterminado: {}", e.getMessage());
         }
-        return "₡"; // Colones por defecto
+        return SIMBOLO_FUNCIONAL;
     }
     
     /**
