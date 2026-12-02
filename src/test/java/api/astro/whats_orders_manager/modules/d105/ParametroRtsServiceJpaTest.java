@@ -4,6 +4,10 @@ import api.astro.whats_orders_manager.modules.d105.dto.ParametroRtsDTO;
 import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
 import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
+import api.astro.whats_orders_manager.modules.d105.model.DeclaracionRts;
+import api.astro.whats_orders_manager.modules.d105.model.EstadoDeclaracionRts;
+import api.astro.whats_orders_manager.modules.d105.model.TipoDeclaracionRts;
+import api.astro.whats_orders_manager.modules.d105.repository.DeclaracionRtsRepository;
 import api.astro.whats_orders_manager.modules.d105.repository.ParametroRtsRepository;
 import api.astro.whats_orders_manager.modules.d105.service.ParametroRtsService;
 import api.astro.whats_orders_manager.modules.d105.service.ParametrosRtsNoDefinidosException;
@@ -65,6 +69,7 @@ class ParametroRtsServiceJpaTest {
 
     @Autowired private ParametroRtsService service;
     @Autowired private ParametroRtsRepository repository;
+    @Autowired private DeclaracionRtsRepository declaraciones;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockitoBean private UsuarioActividadService actividadService;
 
@@ -83,6 +88,7 @@ class ParametroRtsServiceJpaTest {
     }
 
     private void borrarTodo() {
+        jdbc.update("DELETE FROM declaracion_rts");
         jdbc.update("DELETE FROM parametro_rts_categoria");
         jdbc.update("DELETE FROM parametro_rts_cuenta");
         jdbc.update("DELETE FROM parametro_rts");
@@ -301,5 +307,58 @@ class ParametroRtsServiceJpaTest {
         assertThat(h.get(1).editable()).isTrue();
         assertThat(service.empiezaTramoEn(LocalDate.of(2026, 10, 1), LocalDate.of(2027, 1, 1))).isTrue();
         assertThat(service.empiezaTramoEn(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 3, 31))).isFalse();
+    }
+
+    // ── T-073 (P-145): trimestres presentados ────────────────────────────────
+
+    private void declaracion(int anio, int trimestre, EstadoDeclaracionRts estado, Long tramoId) {
+        declaraciones.saveAndFlush(DeclaracionRts.builder().anio(anio).trimestre(trimestre).tipo(TipoDeclaracionRts.ORIGINAL)
+            .estado(estado).parametroRtsId(tramoId).redondeo(RedondeoRts.COLONES).totalComputable(new BigDecimal("1000.00"))
+            .cuotaIva(new BigDecimal("20.00")).renta(new BigDecimal("10.00")).cuotaTotal(new BigDecimal("30.00"))
+            .fechaCalculo(HOY.atStartOfDay()).build());
+    }
+
+    @Test
+    @DisplayName("T-073 P-145: crear un tramo que cambia el aplicado a un trimestre PRESENTADO o PAGADO se rechaza nombrando el trimestre")
+    void crearQueAfectaPresentadoOPagado() {
+        ParametroRts base = service.crear(dto(LocalDate.of(2026, 1, 1)), usuario);
+        declaracion(2026, 3, EstadoDeclaracionRts.PRESENTADA, base.getId());
+        assertThatThrownBy(() -> service.crear(dto(LocalDate.of(2026, 8, 1)), usuario))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("El tramo cambiaría los parámetros del trimestre 2026-T3, ya presentado; registre una rectificativa");
+        assertThat(repository.count()).isEqualTo(1);
+
+        jdbc.update("UPDATE declaracion_rts SET estado = 'PAGADA'");
+        assertThatThrownBy(() -> service.crear(dto(LocalDate.of(2026, 9, 30)), usuario))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("2026-T3").hasMessageContaining("rectificativa");
+
+        // Un tramo que empieza después del último día del trimestre no lo cambia.
+        assertThat(service.crear(dto(LocalDate.of(2026, 10, 1)), usuario).getId()).isNotNull();
+        assertThat(service.crear(dto(FUTURO), usuario).getId()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("T-073 P-145: corregir un tramo hacia un inicio que lo aplica a un trimestre presentado se rechaza; hacia otro futuro se permite")
+    void corregirQueAfectaPresentado() {
+        ParametroRts base = service.crear(dto(LocalDate.of(2026, 1, 1)), usuario);
+        ParametroRts futuro = service.crear(dto(FUTURO), usuario);
+        declaracion(2026, 3, EstadoDeclaracionRts.PRESENTADA, base.getId());
+        assertThatThrownBy(() -> service.corregir(futuro.getId(), dto(LocalDate.of(2026, 9, 1)), usuario))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("trimestre 2026-T3, ya presentado");
+        assertThat(repository.findById(futuro.getId()).orElseThrow().getVigenteDesde()).isEqualTo(FUTURO);
+        assertThat(service.corregir(futuro.getId(), dto(FUTURO.plusMonths(1)), usuario).getVigenteDesde())
+            .isEqualTo(FUTURO.plusMonths(1));
+    }
+
+    @Test
+    @DisplayName("T-073 P-145: con la declaración del trimestre en CALCULADA, crear y corregir se permiten")
+    void calculadaSePermite() {
+        ParametroRts base = service.crear(dto(LocalDate.of(2026, 1, 1)), usuario);
+        ParametroRts futuro = service.crear(dto(FUTURO), usuario);
+        declaracion(2026, 3, EstadoDeclaracionRts.CALCULADA, base.getId());
+        ParametroRts nuevo = service.crear(dto(LocalDate.of(2026, 8, 1)), usuario);
+        assertThat(service.vigenteEn(LocalDate.of(2026, 9, 30)).getId()).isEqualTo(nuevo.getId());
+        assertThat(service.corregir(futuro.getId(), dto(LocalDate.of(2026, 9, 1)), usuario).getVigenteDesde())
+            .isEqualTo(LocalDate.of(2026, 9, 1));
     }
 }

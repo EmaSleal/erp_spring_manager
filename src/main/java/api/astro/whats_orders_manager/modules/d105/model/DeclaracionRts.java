@@ -108,6 +108,10 @@ public class DeclaracionRts {
     @Column(name = "motivo_anulacion", length = 300)
     private String motivoAnulacion;
 
+    /** Motivo con el que se confirmó contabilizar con borradores de compra pendientes en el trimestre (T-073), o null. */
+    @Column(name = "motivo_borradores", length = 300)
+    private String motivoBorradores;
+
     @Column(name = "fecha_calculo", nullable = false)
     private LocalDateTime fechaCalculo;
 

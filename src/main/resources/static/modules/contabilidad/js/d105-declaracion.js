@@ -162,11 +162,86 @@
         return 'No se pudo completar la acción (' + (estado || 'error de red') + ').';
     }
 
+    const TIPOS_CAMBIO = {
+        NUEVA: { texto: 'Nueva', clase: 'bg-success' },
+        ANULADA: { texto: 'Anulada', clase: 'bg-danger' },
+        CAMBIADA: { texto: 'Cambiada', clase: 'bg-warning text-dark' }
+    };
+
+    /** Filas de «Cambios desde la presentación»; [] si no hay cambios (o null). */
+    function filasCambios(cambios) {
+        if (!Array.isArray(cambios)) return [];
+        return cambios.map(c => {
+            const t = TIPOS_CAMBIO[c.tipo] || { texto: String(c.tipo || ''), clase: 'bg-light text-dark' };
+            const cxp = (c.numeroCxp ? String(c.numeroCxp) : (c.cxpId != null ? 'CxP #' + c.cxpId : '—')) +
+                (c.fechaComprobante ? ' · ' + c.fechaComprobante : '');
+            const antes = c.tipo === 'NUEVA' ? '—' : (c.categoriaAntes || '—');
+            const hoy = c.tipo === 'ANULADA' ? '—' : (c.categoriaHoy || '—');
+            return {
+                tipo: c.tipo, tipoTexto: t.texto, tipoClase: t.clase, cxp, cxpId: c.cxpId, cxpLineaId: c.cxpLineaId,
+                categoria: antes + ' → ' + hoy,
+                monto: (c.tipo === 'NUEVA' ? '—' : formatearMonto(c.computableAntes)) + ' → ' +
+                    (c.tipo === 'ANULADA' ? '—' : formatearMonto(c.computableHoy))
+            };
+        });
+    }
+
+    /** Diferencia por impuesto de los cambios; null si no hay dato. Montos con signo explícito. */
+    function formatoDiferenciaCambios(dif) {
+        if (!dif) return null;
+        const con = v => {
+            const c = aCentimos(v);
+            if (c === null) return '—';
+            return (c > 0 ? '+' : '') + formatearMonto(v);
+        };
+        return [{ etiqueta: 'Diferencia IVA', valor: con(dif.iva) }, { etiqueta: 'Diferencia renta', valor: con(dif.renta) }];
+    }
+
+    /** Sección de cambios: solo con cambios o diferencia; null si no hay nada que mostrar. */
+    function seccionCambios(panel) {
+        if (!panel) return null;
+        const filas = filasCambios(panel.cambios);
+        if (filas.length === 0) return null;
+        return { filas, diferencia: formatoDiferenciaCambios(panel.diferenciaCambios) };
+    }
+
+    /** Aviso de recalcular (cadena no vacía) o null. */
+    function avisoRecalcular(panel) {
+        const a = panel && panel.avisoRecalcular;
+        return (typeof a === 'string' && a.trim() !== '') ? a : null;
+    }
+
+    function textoBorradores(n) {
+        return n === 1 ? 'Hay 1 borrador de compra pendiente en el trimestre'
+            : 'Hay ' + n + ' borradores de compra pendientes en el trimestre';
+    }
+
+    /** ¿Debe el modal CALCULAR pedir confirmación? Solo con borradores pendientes (> 0). */
+    function requisitoBorradores(panel, forzarN) {
+        const n = Number(forzarN != null ? forzarN : (panel && panel.borradoresPendientes)) || 0;
+        return n > 0 ? { requiere: true, cantidad: n, mensaje: textoBorradores(n) } : { requiere: false, cantidad: 0, mensaje: null };
+    }
+
+    /** Valida casilla + motivo de borradores. Sin requisito siempre es válido y no agrega datos. */
+    function validarBorradores(requiere, confirmado, motivo) {
+        if (!requiere) return { valido: true, datos: {} };
+        if (!confirmado) return { valido: false, mensaje: 'Debe confirmar que contabiliza con borradores pendientes.' };
+        const v = validarMotivo(motivo);
+        if (!v.valido) return v;
+        return { valido: true, datos: { confirmarBorradores: true, motivoBorradores: v.motivo } };
+    }
+
+    /** Si el 409 es CONFIRMAR_BORRADORES devuelve la cantidad; si no, null. */
+    function borradoresDeError(cuerpo, estado) {
+        if (estado === 409 && cuerpo && cuerpo.error === 'CONFIRMAR_BORRADORES') return Number(cuerpo.borradores) || 0;
+        return null;
+    }
+
     /** Petición (ruta y cuerpo) de cada acción. */
     function peticion(accion, panel, id, datos) {
         const base = '/api/d105/declaraciones';
         switch (accion) {
-            case 'CALCULAR': return { url: base, cuerpo: { anio: panel.anio, trimestre: panel.trimestre } };
+            case 'CALCULAR': return { url: base, cuerpo: Object.assign({ anio: panel.anio, trimestre: panel.trimestre }, datos || {}) };
             case 'RECALCULAR': return { url: base + '/' + id + '/recalcular', cuerpo: { motivo: datos.motivo } };
             case 'ANULAR': return { url: base + '/' + id + '/anular', cuerpo: { motivo: datos.motivo } };
             case 'PRESENTAR': return { url: base + '/' + id + '/presentar', cuerpo: datos };
@@ -179,7 +254,9 @@
     global.D105Declaracion = {
         ETIQUETAS_ACCION, CUENTA_PAGO_DEFECTO, hoyLocalIso, textoEstado, claseEstado, textoTipo, aCentimos, formatearMonto,
         accionesVisibles, filasTotales, diferenciasRectificativa, bloqueSaldoAFavor, totalAPagar, enlaceAsiento,
-        validarMotivo, validarPresentar, validarPagar, mensajeError, peticion
+        validarMotivo, validarPresentar, validarPagar, mensajeError, peticion,
+        filasCambios, formatoDiferenciaCambios, seccionCambios, avisoRecalcular, requisitoBorradores, validarBorradores,
+        borradoresDeError, textoBorradores
     };
 
     const doc = global.document;
@@ -220,6 +297,10 @@
         if (panel.hoyError) {
             h += '<div class="alert alert-warning py-2" id="d105DeclHoyError">' + esc(panel.hoyError) + '</div>';
         }
+        const aviso = U.avisoRecalcular(panel);
+        if (aviso) {
+            h += '<div class="alert alert-warning py-2" id="d105DeclAvisoRecalcular"><i class="fas fa-sync-alt me-1"></i>' + esc(aviso) + '</div>';
+        }
         if (!v) {
             h += '<p class="text-muted mb-2">Este trimestre no tiene declaración. ' +
                 (panel.puedeDeclarar ? 'Calcule y contabilice cuando el trimestre haya terminado.' : '') + '</p>';
@@ -252,7 +333,23 @@
             h += dd('Asiento del pago', enlace(v.asientoPagoId, '#' + v.asientoPagoId));
             h += dd('Calculada', esc(v.fechaCalculo ? String(v.fechaCalculo).replace('T', ' ').slice(0, 16) : '—'));
             h += dd('Redondeo', esc(v.redondeo || '—'));
+            if (v.motivoBorradores) h += dd('Motivo (borradores pendientes)', '<span id="d105DeclMotivoBorradoresVista">' + esc(v.motivoBorradores) + '</span>');
             h += '</dl>';
+            const sc = U.seccionCambios(panel);
+            if (sc) {
+                h += '<div class="mb-3" id="d105DeclCambios"><h3 class="h6">Cambios desde la presentación</h3>' +
+                    '<div class="table-responsive"><table class="table table-sm align-middle mb-2"><thead><tr><th>Tipo</th><th>CxP</th>' +
+                    '<th>Categoría (antes → hoy)</th><th class="text-end">Monto (antes → hoy)</th></tr></thead><tbody>';
+                sc.filas.forEach(f => {
+                    h += '<tr><td><span class="badge ' + f.tipoClase + '">' + esc(f.tipoTexto) + '</span></td><td>' + esc(f.cxp) +
+                        '</td><td>' + esc(f.categoria) + '</td><td class="text-end">' + esc(f.monto) + '</td></tr>';
+                });
+                h += '</tbody></table></div>';
+                if (sc.diferencia) {
+                    h += '<dl class="row mb-0" id="d105DeclDiferenciaCambios">' + sc.diferencia.map(d => dd(d.etiqueta, esc(d.valor))).join('') + '</dl>';
+                }
+                h += '</div>';
+            }
         }
         const saldo = U.bloqueSaldoAFavor(panel.saldoAFavor);
         if (saldo) {
@@ -307,11 +404,19 @@
         try {
             const resp = await fetch(p.url, { method: 'POST', headers: cabeceras(), credentials: 'same-origin', body: JSON.stringify(p.cuerpo) });
             const cuerpo = await leer(resp);
-            if (!resp.ok) return { ok: false, mensaje: U.mensajeError(cuerpo, resp.status) };
+            if (!resp.ok) return { ok: false, mensaje: U.mensajeError(cuerpo, resp.status), borradores: U.borradoresDeError(cuerpo, resp.status) };
             return { ok: true };
         } catch (e) {
             return { ok: false, mensaje: 'No se pudo conectar con el servidor.' };
         }
+    }
+
+    function camposBorradores(req) {
+        return '<div class="alert alert-warning mt-3 mb-0" id="d105DeclBorradores"><div class="mb-2">' + esc(req.mensaje) + '.</div>' +
+            '<div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="d105DeclConfirmaBorradores">' +
+            '<label class="form-check-label" for="d105DeclConfirmaBorradores">Contabilizar de todos modos</label></div>' +
+            '<label class="form-label small" for="d105DeclMotivoBorradores">Motivo (10 a 300 caracteres)</label>' +
+            '<textarea id="d105DeclMotivoBorradores" class="form-control" rows="2" maxlength="300"></textarea></div>';
     }
 
     function abrirAccion(accion) {
@@ -340,7 +445,9 @@
             texto = 'Se creará una declaración rectificativa con el cálculo de hoy. Su asiento llevará solo la diferencia por impuesto.';
         } else if (accion === 'CALCULAR') {
             texto = 'Se calculará el trimestre y se registrará el asiento de la cuota.';
+            if (U.requisitoBorradores(panel).requiere) html = camposBorradores(U.requisitoBorradores(panel));
         }
+        let requiereBorradores = accion === 'CALCULAR' && U.requisitoBorradores(panel).requiere;
         campos.innerHTML = (texto ? '<p class="mb-0">' + esc(texto) + '</p>' : '') + html;
         porId('d105DeclModalTitulo').textContent = U.ETIQUETAS_ACCION[accion];
         porId('d105DeclModalError').classList.add('d-none');
@@ -354,6 +461,11 @@
                 r = U.validarPresentar(porId('d105DeclNumero').value, porId('d105DeclFecha').value); datos = r.datos;
             } else if (accion === 'PAGAR') {
                 r = U.validarPagar(porId('d105DeclFecha').value, porId('d105DeclCuenta').value); datos = r.datos;
+            } else if (accion === 'CALCULAR') {
+                const chk = porId('d105DeclConfirmaBorradores');
+                const mot = porId('d105DeclMotivoBorradores');
+                r = U.validarBorradores(requiereBorradores, !!(chk && chk.checked), mot ? mot.value : '');
+                datos = r.datos;
             } else {
                 r = { valido: true };
             }
@@ -362,6 +474,10 @@
             confirmar.disabled = true;
             const res = await enviar(accion, id, datos);
             confirmar.disabled = false;
+            if (!res.ok && accion === 'CALCULAR' && res.borradores !== null && res.borradores !== undefined && !requiereBorradores) {
+                requiereBorradores = true;
+                campos.insertAdjacentHTML('beforeend', camposBorradores(U.requisitoBorradores(null, res.borradores)));
+            }
             if (!res.ok) { err.textContent = res.mensaje; err.classList.remove('d-none'); return; }
             const inst = global.bootstrap && global.bootstrap.Modal.getInstance(modalEl);
             if (inst) inst.hide();

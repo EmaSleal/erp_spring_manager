@@ -5,6 +5,9 @@ import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRtsCategoria;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRtsCuenta;
+import api.astro.whats_orders_manager.modules.d105.model.DeclaracionRts;
+import api.astro.whats_orders_manager.modules.d105.model.EstadoDeclaracionRts;
+import api.astro.whats_orders_manager.modules.d105.repository.DeclaracionRtsRepository;
 import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
 import api.astro.whats_orders_manager.modules.d105.repository.ParametroRtsRepository;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
@@ -18,7 +21,9 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +62,7 @@ public class ParametroRtsService {
     private static final String ENTIDAD = "ParametroRts";
 
     private final ParametroRtsRepository repository;
+    private final DeclaracionRtsRepository declaraciones;
     private final UsuarioActividadService actividadService;
     private final Clock clock;
 
@@ -116,6 +122,7 @@ public class ParametroRtsService {
         if (repository.existsByVigenteDesde(v.desde())) {
             throw new IllegalStateException(MSG_FECHA_REPETIDA);
         }
+        exigirSinAfectarPresentados(null, v.desde());
         ParametroRts tramo = ParametroRts.builder().vigenteDesde(v.desde()).factorRenta(v.factorRenta())
             .baseConIva(v.baseConIva()).redondeo(v.redondeo()).nota(v.nota()).usuarioId(idDe(usuario)).fechaRegistro(LocalDateTime.now(clock)).build();
         llenarHijos(tramo, v);
@@ -142,6 +149,7 @@ public class ParametroRtsService {
         if (repetida) {
             throw new IllegalStateException(MSG_FECHA_REPETIDA);
         }
+        exigirSinAfectarPresentados(id, v.desde());
         LocalDate anterior = existente.getVigenteDesde();
         existente.setVigenteDesde(v.desde());
         existente.setFactorRenta(v.factorRenta());
@@ -173,6 +181,52 @@ public class ParametroRtsService {
         repository.flush();
         auditar(usuario, "PARAMETRO_RTS_ELIMINADO", "Parámetros del D-105 desde " + existente.getVigenteDesde() + " eliminados",
             existente);
+    }
+
+    // ── P-145: trimestres presentados ────────────────────────────────────────
+
+    /**
+     * Crear o corregir un tramo no puede cambiar los parámetros de un trimestre PRESENTADO o PAGADO (T-073, ADR-087 §6,
+     * docs/diseno/DECLARACION_D105.md §7.1): se simula la lista de tramos con el cambio y se compara, para cada trimestre
+     * presentado o pagado, el tramo que regiría en su último día con el que se congeló en la declaración. Un tramo
+     * corregido que rige para ese trimestre también lo cambia (cambia su contenido aunque conserve el id). Los trimestres
+     * CALCULADOS se permiten; la pantalla del D-105 avisa que hay que recalcular.
+     *
+     * @param idCorregido id del tramo que se corrige, o null si se crea uno nuevo
+     * @param nuevoDesde  inicio del tramo nuevo o corregido
+     */
+    private void exigirSinAfectarPresentados(Long idCorregido, LocalDate nuevoDesde) {
+        List<DeclaracionRts> presentadas = declaraciones.findByEstadoIn(
+            List.of(EstadoDeclaracionRts.PRESENTADA, EstadoDeclaracionRts.PAGADA));
+        if (presentadas.isEmpty()) {
+            return;
+        }
+        record Candidato(Long id, LocalDate desde) {
+        }
+        List<Candidato> despues = new ArrayList<>();
+        for (ParametroRts t : repository.findAllByOrderByVigenteDesdeAsc()) {
+            if (!t.getId().equals(idCorregido)) {
+                despues.add(new Candidato(t.getId(), t.getVigenteDesde()));
+            }
+        }
+        despues.add(new Candidato(idCorregido, nuevoDesde));
+        Set<String> afectados = new java.util.TreeSet<>();
+        for (DeclaracionRts d : presentadas) {
+            LocalDate hasta = YearMonth.of(d.getAnio(), d.getTrimestre() * 3).atEndOfMonth();
+            Candidato aplicado = despues.stream().filter(c -> !c.desde().isAfter(hasta))
+                .max(Comparator.comparing(Candidato::desde)).orElse(null);
+            boolean cambia = aplicado == null || aplicado.id() == null || !aplicado.id().equals(d.getParametroRtsId())
+                || (idCorregido != null && idCorregido.equals(aplicado.id()));
+            if (cambia) {
+                afectados.add(d.getAnio() + "-T" + d.getTrimestre());
+            }
+        }
+        if (!afectados.isEmpty()) {
+            String lista = String.join(", ", afectados);
+            throw new IllegalStateException(afectados.size() == 1
+                ? "El tramo cambiaría los parámetros del trimestre " + lista + ", ya presentado; registre una rectificativa"
+                : "El tramo cambiaría los parámetros de los trimestres " + lista + ", ya presentados; registre una rectificativa");
+        }
     }
 
     // ── Reglas ───────────────────────────────────────────────────────────────

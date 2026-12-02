@@ -18,7 +18,8 @@ import java.util.Map;
 
 /**
  * Escribe el paquete contable como un .xlsx (T-068, ADR-082 §2). Hojas, en orden: Conciliación, Diario, Mayor, Balance de
- * comprobación, Estado de resultados, Balance General e IVA por tarifa (solo si hay meses generales). Los montos son
+ * comprobación, Estado de resultados, Balance General, IVA por tarifa (solo si hay meses generales) y D-105 (solo si el
+ * rango termina un trimestre con declaración vigente, T-073). Los montos son
  * celdas numéricas con el formato de la moneda funcional y cada hoja termina con un pie de control.
  */
 public final class PaqueteContableXlsx {
@@ -30,6 +31,7 @@ public final class PaqueteContableXlsx {
     public static final String HOJA_RESULTADOS = "Estado de resultados";
     public static final String HOJA_BALANCE = "Balance General";
     public static final String HOJA_IVA = "IVA por tarifa";
+    public static final String HOJA_D105 = "D-105";
 
     private static final DateTimeFormatter FORMATO_FECHA_HORA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -72,6 +74,9 @@ public final class PaqueteContableXlsx {
             balance();
             if (datos.iva() != null) {
                 iva();
+            }
+            if (datos.d105() != null) {
+                d105();
             }
             l.write(salida);
             return salida.toByteArray();
@@ -239,6 +244,39 @@ public final class PaqueteContableXlsx {
             EstilosExcel.texto(r, 6, m.ivaVentasRecalculado().compareTo(m.ivaVentasRegistrado()) == 0 ? "OK" : "DIFERENCIA", negrita);
         }
         pie(hoja, fila);
+    }
+
+    private void d105() {
+        ResumenD105 d = datos.d105();
+        Sheet hoja = libro.createSheet(HOJA_D105);
+        int fila = encabezadoHoja(hoja, "Declaración D-105 del trimestre " + d.anio() + "-T" + d.trimestre(), "Concepto", "Valor");
+        fila = filaTexto(hoja, fila, "Trimestre", d.anio() + "-T" + d.trimestre());
+        fila = filaTexto(hoja, fila, "Tipo", d.tipo());
+        fila = filaTexto(hoja, fila, "Estado", d.estado());
+        fila = filaMonto(hoja, fila, "Cuota de IVA del RTS", d.cuotaIva());
+        fila = filaMonto(hoja, fila, "Renta del RTS", d.renta());
+        fila = filaMonto(hoja, fila, "Cuota total", d.cuotaTotal());
+        fila = filaMonto(hoja, fila, "Total a pagar (negativo: a favor)", d.totalAPagar());
+        fila = filaTexto(hoja, fila, "Número de declaración TRIBU-CR", d.numeroTribu());
+        fila = filaTexto(hoja, fila, "Fecha de presentación", d.fechaPresentacion() != null ? d.fechaPresentacion().toString() : null);
+        fila = filaTexto(hoja, fila, "Fecha de pago", d.fechaPago() != null ? d.fechaPago().toString() : null);
+        fila = filaTexto(hoja, fila, "Asiento de la cuota", d.asientoCuota());
+        fila = filaTexto(hoja, fila, "Asiento del pago", d.asientoPago());
+        pie(hoja, fila);
+    }
+
+    private int filaTexto(Sheet hoja, int fila, String concepto, String valor) {
+        Row r = hoja.createRow(fila);
+        EstilosExcel.texto(r, 0, concepto);
+        EstilosExcel.texto(r, 1, valor == null ? "" : valor);
+        return fila + 1;
+    }
+
+    private int filaMonto(Sheet hoja, int fila, String concepto, BigDecimal monto) {
+        Row r = hoja.createRow(fila);
+        EstilosExcel.texto(r, 0, concepto);
+        EstilosExcel.monto(r, 1, monto, moneda);
+        return fila + 1;
     }
 
     private int filaIva(Sheet hoja, int fila, String mes, String concepto, String tarifa, String tratamiento, BigDecimal base,

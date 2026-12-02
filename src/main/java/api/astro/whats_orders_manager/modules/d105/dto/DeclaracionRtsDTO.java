@@ -14,7 +14,17 @@ public record DeclaracionRtsDTO(Long id, String tipo, Long declaracionOriginalId
                                 String cuotaIva, String renta, String cuotaTotal, String diferenciaIva,
                                 String diferenciaRenta, String totalAPagar, String numeroTribu, LocalDate fechaPresentacion, LocalDate fechaPago,
                                 String cuentaPagoCodigo, Long asientoCuotaId, Long asientoPagoId, LocalDateTime fechaCalculo,
-                                String redondeo, String motivoAnulacion) {
+                                String redondeo, String motivoAnulacion, String motivoBorradores) {
+
+    public DeclaracionRtsDTO(Long id, String tipo, Long declaracionOriginalId, String estado, String totalComputable,
+                             String cuotaIva, String renta, String cuotaTotal, String diferenciaIva, String diferenciaRenta,
+                             String totalAPagar, String numeroTribu, LocalDate fechaPresentacion, LocalDate fechaPago,
+                             String cuentaPagoCodigo, Long asientoCuotaId, Long asientoPagoId, LocalDateTime fechaCalculo,
+                             String redondeo, String motivoAnulacion) {
+        this(id, tipo, declaracionOriginalId, estado, totalComputable, cuotaIva, renta, cuotaTotal, diferenciaIva,
+            diferenciaRenta, totalAPagar, numeroTribu, fechaPresentacion, fechaPago, cuentaPagoCodigo, asientoCuotaId,
+            asientoPagoId, fechaCalculo, redondeo, motivoAnulacion, null);
+    }
 
     public static DeclaracionRtsDTO de(DeclaracionRts d) {
         return new DeclaracionRtsDTO(d.getId(), d.getTipo().name(),
@@ -24,11 +34,11 @@ public record DeclaracionRtsDTO(Long id, String tipo, Long declaracionOriginalId
             d.getFechaPago(), d.getCuentaPago() != null ? d.getCuentaPago().getCodigo() : null,
             d.getAsientoCuota() != null ? d.getAsientoCuota().getIdAsiento() : null,
             d.getAsientoPago() != null ? d.getAsientoPago().getIdAsiento() : null, d.getFechaCalculo(),
-            d.getRedondeo().name(), d.getMotivoAnulacion());
+            d.getRedondeo().name(), d.getMotivoAnulacion(), d.getMotivoBorradores());
     }
 
     /** Total neto a pagar: cuota IVA + renta (original) o diferencia IVA + diferencia renta (rectificativa); negativo = a favor. */
-    static BigDecimal totalAPagar(DeclaracionRts d) {
+    public static BigDecimal totalAPagar(DeclaracionRts d) {
         return d.esRectificativa() ? d.getDiferenciaIva().add(d.getDiferenciaRenta()) : d.getCuotaIva().add(d.getRenta());
     }
 

@@ -14,6 +14,7 @@ import api.astro.whats_orders_manager.modules.d105.model.DeclaracionRtsLinea;
 import api.astro.whats_orders_manager.modules.d105.model.EstadoDeclaracionRts;
 import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
 import api.astro.whats_orders_manager.modules.d105.model.TipoDeclaracionRts;
+import api.astro.whats_orders_manager.modules.d105.repository.D105LineaRepository;
 import api.astro.whats_orders_manager.modules.d105.repository.DeclaracionRtsRepository;
 import api.astro.whats_orders_manager.modules.d105.service.D105Resultado.Estado;
 import api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte;
@@ -61,6 +62,7 @@ public class DeclaracionRtsService {
     public static final String MSG_CAMBIO = "El cálculo cambió desde que se contabilizó; recalcule antes de presentar";
     public static final String MSG_INCOMPLETO = "El cálculo del D-105 está incompleto (líneas sin tarifa, con tarifa sin categoría o "
         + "en moneda extranjera sin tipo de cambio); corrija las compras antes de declarar";
+    public static final String MSG_AVISO_RECALCULAR = "Los parámetros del trimestre cambiaron desde que se contabilizó; recalcule";
     public static final int MOTIVO_MIN = 10;
     public static final int MOTIVO_MAX = 300;
     public static final int NUMERO_TRIBU_MAX = 50;
@@ -81,6 +83,7 @@ public class DeclaracionRtsService {
     private final AsientoDeclaracionRtsService asientos;
     private final ValidadorPeriodoAsiento validadorPeriodo;
     private final CuentaContableRepository cuentas;
+    private final D105LineaRepository lineasCxp;
     private final UsuarioActividadService actividad;
     private final Clock clock;
 
@@ -111,9 +114,84 @@ public class DeclaracionRtsService {
             DeclaracionRtsDTO.texto(resultado.totalComputable()), DeclaracionRtsDTO.texto(resultado.cuotaIva()),
             DeclaracionRtsDTO.texto(resultado.renta()), DeclaracionRtsDTO.texto(resultado.cuotaTotal()));
         List<String> acciones = puedeDeclarar ? acciones(p, vigente, resultado, completo, difiere, hoy) : List.of();
+        boolean declarada = vigente != null
+            && (vigente.getEstado() == EstadoDeclaracionRts.PRESENTADA || vigente.getEstado() == EstadoDeclaracionRts.PAGADA);
+        List<DeclaracionesRtsVistaDTO.Cambio> cambios = declarada && resultado != null ? cambiosDesdeLaPresentacion(vigente, resultado) : null;
+        DeclaracionesRtsVistaDTO.DiferenciaCambios diferencia = cambios != null && completo
+            ? new DeclaracionesRtsVistaDTO.DiferenciaCambios(
+                DeclaracionRtsDTO.texto(resultado.cuotaIva().subtract(vigente.getCuotaIva())),
+                DeclaracionRtsDTO.texto(resultado.renta().subtract(vigente.getRenta()))) : null;
         return new DeclaracionesRtsVistaDTO(p.anio(), p.trimestre(), p.desde(), p.hasta(), puedeDeclarar,
             vigente == null ? null : DeclaracionRtsDTO.de(vigente), cadena.stream().map(DeclaracionRtsDTO::de).toList(), hoyDto,
-            hoyError, difiere, saldoAFavor(cadena), acciones);
+            hoyError, difiere, saldoAFavor(cadena), acciones, avisoRecalcular(vigente, p), cambios, diferencia,
+            resultado == null ? 0 : resultado.borradoresSinConfirmar());
+    }
+
+    /** La vigente CALCULADA se congeló con un tramo que ya no es el vigente en el último día del trimestre (P-145). */
+    private String avisoRecalcular(DeclaracionRts vigente, D105Periodo p) {
+        if (vigente == null || vigente.getEstado() != EstadoDeclaracionRts.CALCULADA) {
+            return null;
+        }
+        try {
+            return parametros.vigenteEn(p.hasta()).getId().equals(vigente.getParametroRtsId()) ? null : MSG_AVISO_RECALCULAR;
+        } catch (IllegalStateException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Compara las líneas incluidas de hoy con las congeladas en la declaración vigente (clave: línea de CxP): NUEVA, ANULADA
+     * (ya no entra: CxP anulada o línea que dejó de cumplir) o CAMBIADA (monto computable o categoría distintos).
+     */
+    private List<DeclaracionesRtsVistaDTO.Cambio> cambiosDesdeLaPresentacion(DeclaracionRts vigente, D105Resultado hoy) {
+        Map<Long, DeclaracionRtsLinea> congeladas = new java.util.TreeMap<>();
+        for (DeclaracionRtsLinea l : vigente.getLineas()) {
+            if (l.isIncluida()) {
+                congeladas.put(l.getCxpLineaId(), l);
+            }
+        }
+        Map<Long, D105Resultado.Linea> actuales = new java.util.TreeMap<>();
+        for (D105Resultado.Linea l : hoy.lineas()) {
+            if (l.incluida() && l.lineaId() != null) {
+                actuales.put(l.lineaId(), l);
+            }
+        }
+        List<Long> soloCongeladas = congeladas.keySet().stream().filter(k -> !actuales.containsKey(k)).toList();
+        Map<Long, api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagarLinea> detalle = new HashMap<>();
+        if (!soloCongeladas.isEmpty()) {
+            for (var l : lineasCxp.findAllById(soloCongeladas)) {
+                detalle.put(l.getId(), l);
+            }
+        }
+        List<DeclaracionesRtsVistaDTO.Cambio> cambios = new ArrayList<>();
+        for (Map.Entry<Long, D105Resultado.Linea> e : actuales.entrySet()) {
+            D105Resultado.Linea h = e.getValue();
+            DeclaracionRtsLinea c = congeladas.get(e.getKey());
+            if (c == null) {
+                cambios.add(new DeclaracionesRtsVistaDTO.Cambio("NUEVA", h.cxpId(), h.lineaId(), h.cxpNumero(), h.fechaComprobante(),
+                    null, nombre(h.categoria()), null, DeclaracionRtsDTO.texto(h.montoComputableCrc())));
+            } else if (c.getMontoComputable().compareTo(h.montoComputableCrc()) != 0 || c.getCategoria() != h.categoria()) {
+                cambios.add(new DeclaracionesRtsVistaDTO.Cambio("CAMBIADA", h.cxpId(), h.lineaId(), h.cxpNumero(), h.fechaComprobante(),
+                    nombre(c.getCategoria()), nombre(h.categoria()), DeclaracionRtsDTO.texto(c.getMontoComputable()),
+                    DeclaracionRtsDTO.texto(h.montoComputableCrc())));
+            }
+        }
+        for (Long id : soloCongeladas) {
+            DeclaracionRtsLinea c = congeladas.get(id);
+            var linea = detalle.get(id);
+            var cxp = linea != null ? linea.getCuentaPorPagar() : null;
+            cambios.add(new DeclaracionesRtsVistaDTO.Cambio("ANULADA", c.getCxpId(), c.getCxpLineaId(),
+                cxp != null ? cxp.getNumero() : null,
+                cxp != null ? (cxp.getFechaComprobante() != null ? cxp.getFechaComprobante() : cxp.getFechaEmision()) : null,
+                nombre(c.getCategoria()), null, DeclaracionRtsDTO.texto(c.getMontoComputable()), null));
+        }
+        cambios.sort(java.util.Comparator.comparing(DeclaracionesRtsVistaDTO.Cambio::cxpId)
+            .thenComparing(DeclaracionesRtsVistaDTO.Cambio::cxpLineaId));
+        return cambios;
+    }
+
+    private static String nombre(Enum<?> e) {
+        return e == null ? null : e.name();
     }
 
     private List<String> acciones(D105Periodo p, DeclaracionRts vigente, D105Resultado resultado, boolean completo,
@@ -196,6 +274,16 @@ public class DeclaracionRtsService {
     /** Calcular y contabilizar: congela el cálculo del trimestre y genera el asiento de la cuota (CALCULADA). */
     @Transactional
     public DeclaracionRtsDTO calcular(Integer anio, Integer trimestre, Usuario usuario) {
+        return calcular(anio, trimestre, false, null, usuario);
+    }
+
+    /**
+     * Con borradores de compra PENDIENTES en el trimestre exige {@code confirmarBorradores} y un motivo de 10 a 300
+     * caracteres, que queda en la declaración (T-073, P-145); sin borradores no se pide nada y esos datos se ignoran.
+     */
+    @Transactional
+    public DeclaracionRtsDTO calcular(Integer anio, Integer trimestre, Boolean confirmarBorradores, String motivoBorradores,
+                                      Usuario usuario) {
         if (anio == null || trimestre == null) {
             throw new IllegalArgumentException("Indique el año y el trimestre");
         }
@@ -213,9 +301,17 @@ public class DeclaracionRtsService {
         }
         exigirUltimoMesAbierto(p.hasta());
         D105Resultado r = calcularCompleto(p.desde(), p.hasta());
+        String motivoBorradoresValido = null;
+        if (r.borradoresSinConfirmar() > 0) {
+            String m = motivoBorradores == null ? "" : motivoBorradores.trim();
+            if (!Boolean.TRUE.equals(confirmarBorradores) || m.length() < MOTIVO_MIN || m.length() > MOTIVO_MAX) {
+                throw new BorradoresPendientesException(r.borradoresSinConfirmar());
+            }
+            motivoBorradoresValido = m;
+        }
 
         DeclaracionRts d = DeclaracionRts.builder().anio(p.anio()).trimestre(p.trimestre()).tipo(TipoDeclaracionRts.ORIGINAL)
-            .estado(EstadoDeclaracionRts.CALCULADA).usuarioId(idDe(usuario)).build();
+            .estado(EstadoDeclaracionRts.CALCULADA).usuarioId(idDe(usuario)).motivoBorradores(motivoBorradoresValido).build();
         congelar(d, r);
         try {
             repository.saveAndFlush(d);

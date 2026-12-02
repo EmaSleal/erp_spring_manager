@@ -10,11 +10,13 @@ import api.astro.whats_orders_manager.modules.contabilidad.periodo.model.Periodo
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.PeriodoContableService;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.repository.UsuarioRepository;
+import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
 import api.astro.whats_orders_manager.shared.dto.ResponseDTO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -30,7 +32,6 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/contabilidad/periodos")
-@RequiredArgsConstructor
 @Slf4j
 public class PeriodoContableRestController {
 
@@ -44,9 +45,27 @@ public class PeriodoContableRestController {
     private static final String PERMISO_REABRIR =
         "@permisoService.tienePermisoPorCodigo(#authentication.name, 'CONTABILIDAD_PERIODO_REABRIR')";
 
+    static final String PERMISO_CODIGO_SIN_D105 = "CONTABILIDAD_PERIODO_CERRAR_SIN_D105";
+
     private final PeriodoContableService periodoService;
     private final UsuarioRepository usuarioRepository;
     private final Clock clock;
+    private final PermisoService permisoService;
+
+    @Autowired
+    public PeriodoContableRestController(PeriodoContableService periodoService, UsuarioRepository usuarioRepository,
+                                         Clock clock, PermisoService permisoService) {
+        this.periodoService = periodoService;
+        this.usuarioRepository = usuarioRepository;
+        this.clock = clock;
+        this.permisoService = permisoService;
+    }
+
+    /** Sin servicio de permisos: nadie tiene el permiso de «cerrar sin D-105» (pruebas previas a T-073). */
+    public PeriodoContableRestController(PeriodoContableService periodoService, UsuarioRepository usuarioRepository,
+                                         Clock clock) {
+        this(periodoService, usuarioRepository, clock, null);
+    }
 
     @GetMapping
     @PreAuthorize(PERMISO_VER)
@@ -64,7 +83,8 @@ public class PeriodoContableRestController {
             @PathVariable int anio,
             @PathVariable int mes,
             Authentication authentication) {
-        PrevalidacionCierreDTO resultado = periodoService.prevalidarCierre(anio, mes);
+        PrevalidacionCierreDTO resultado = periodoService.prevalidarCierre(anio, mes)
+            .conPuedeCerrarSinD105(tienePermisoSinD105(authentication));
         return ResponseEntity.ok(ResponseDTO.success("OK", resultado));
     }
 
@@ -73,11 +93,22 @@ public class PeriodoContableRestController {
     public ResponseEntity<ResponseDTO> cerrar(
             @PathVariable int anio,
             @PathVariable int mes,
+            @RequestBody(required = false) Map<String, Object> cuerpo,
             Authentication authentication) {
+        boolean sinD105 = cuerpo != null && Boolean.TRUE.equals(cuerpo.get("sinD105"));
+        if (sinD105 && !tienePermisoSinD105(authentication)) {
+            throw new SinPermisoD105Exception("Cerrar sin D-105 requiere el permiso " + PERMISO_CODIGO_SIN_D105);
+        }
         Usuario usuario = resolverUsuario(authentication);
         String nombre = usuario != null ? usuario.getNombre() : authentication.getName();
         Integer usuarioId = usuario != null ? usuario.getIdUsuario() : null;
-        PeriodoContable cerrado = periodoService.cerrarPeriodo(anio, mes, usuarioId, nombre);
+        PeriodoContable cerrado;
+        if (sinD105) {
+            Object motivo = cuerpo.get("motivo");
+            cerrado = periodoService.cerrarPeriodo(anio, mes, usuarioId, nombre, true, motivo != null ? motivo.toString() : null);
+        } else {
+            cerrado = periodoService.cerrarPeriodo(anio, mes, usuarioId, nombre);
+        }
         String etiqueta = PeriodoContableCerradoException.formatearPeriodo(cerrado.toYearMonth());
         return ResponseEntity.ok(ResponseDTO.success("Periodo " + etiqueta + " cerrado exitosamente", Map.of(
             "id", cerrado.getId(), "anio", cerrado.getAnio(), "mes", cerrado.getMes(),
@@ -136,10 +167,28 @@ public class PeriodoContableRestController {
             .body(ResponseDTO.error(e.getMessage(), e.getErrores()));
     }
 
+    @ExceptionHandler(SinPermisoD105Exception.class)
+    public ResponseEntity<ResponseDTO> handleAccesoDenegado(SinPermisoD105Exception e) {
+        log.warn("Acceso denegado en período contable: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ResponseDTO.error(e.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ResponseDTO> handleArgumento(IllegalArgumentException e) {
         log.warn("Parámetro inválido en período contable: {}", e.getMessage());
         return ResponseEntity.badRequest().body(ResponseDTO.error(e.getMessage()));
+    }
+
+    /** 403 propio de la excepción «cerrar sin D-105»; no captura las denegaciones de {@code @PreAuthorize}. */
+    static final class SinPermisoD105Exception extends AccessDeniedException {
+        SinPermisoD105Exception(String mensaje) {
+            super(mensaje);
+        }
+    }
+
+    private boolean tienePermisoSinD105(Authentication authentication) {
+        return permisoService != null && authentication != null
+            && permisoService.tienePermisoPorCodigo(authentication.getName(), PERMISO_CODIGO_SIN_D105);
     }
 
     private Usuario resolverUsuario(Authentication authentication) {

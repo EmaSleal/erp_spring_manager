@@ -105,6 +105,7 @@ public enum Permiso {
     CONTABILIDAD_REPORTES("Reportes contables", "Ver reportes financieros: Balance, Estado de Resultados, Libro Mayor"),
     CONTABILIDAD_PERIODO_CERRAR("Cerrar períodos contables", "Prevalidar y cerrar períodos contables mensuales (operación crítica)"),
     CONTABILIDAD_PERIODO_REABRIR("Reabrir períodos contables", "Reabrir el último período contable cerrado con motivo obligatorio (operación crítica)"),
+    CONTABILIDAD_PERIODO_CERRAR_SIN_D105("Cerrar período sin D-105", "Cerrar marzo, junio, setiembre o diciembre sin la declaración D-105 del trimestre, con motivo obligatorio (operación crítica)"),
     
     // ==================== INVENTARIO ====================
 
@@ -240,6 +241,7 @@ public enum Permiso {
                this == CONTABILIDAD_ANULAR ||
                this == CONTABILIDAD_PERIODO_CERRAR ||
                this == CONTABILIDAD_PERIODO_REABRIR ||
+               this == CONTABILIDAD_PERIODO_CERRAR_SIN_D105 ||
                this == NOMINA_CONTABILIZAR ||
                this == NOMINA_ANULAR;
     }

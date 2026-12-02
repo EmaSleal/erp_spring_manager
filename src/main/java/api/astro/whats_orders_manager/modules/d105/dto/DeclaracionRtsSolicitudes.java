@@ -8,7 +8,11 @@ public final class DeclaracionRtsSolicitudes {
     private DeclaracionRtsSolicitudes() {
     }
 
-    public record Calcular(Integer anio, Integer trimestre) {
+    /** {@code confirmarBorradores} y {@code motivoBorradores} solo cuentan si el trimestre tiene borradores de compra pendientes. */
+    public record Calcular(Integer anio, Integer trimestre, Boolean confirmarBorradores, String motivoBorradores) {
+        public Calcular(Integer anio, Integer trimestre) {
+            this(anio, trimestre, null, null);
+        }
     }
 
     public record Motivo(String motivo) {

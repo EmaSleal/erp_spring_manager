@@ -161,3 +161,64 @@ test('hoyLocalIso usa la fecha local: 22:30 del 2027-04-10 sigue siendo 2027-04-
     assert.equal(U.hoyLocalIso(new Date(2027, 0, 5, 0, 5)), '2027-01-05');
     assert.match(U.hoyLocalIso(), /^\d{4}-\d{2}-\d{2}$/);
 });
+
+// ---- T-073: cambios desde la presentación, aviso y borradores ----
+test('cambios: filas por tipo con categoría y monto antes → hoy', () => {
+    const f = U.filasCambios([
+        { tipo: 'NUEVA', cxpId: 1, cxpLineaId: 2, numeroCxp: 'F-1', fechaComprobante: '2027-03-30', categoriaHoy: 'SERVICIOS', computableHoy: '1000.00' },
+        { tipo: 'ANULADA', cxpId: 3, cxpLineaId: 4, categoriaAntes: 'BIENES', computableAntes: '500.50' },
+        { tipo: 'CAMBIADA', cxpId: 5, cxpLineaId: 6, categoriaAntes: 'A', categoriaHoy: 'B', computableAntes: '10.00', computableHoy: '20.00' }]);
+    assert.equal(f[0].tipoTexto, 'Nueva');
+    assert.equal(f[0].cxp, 'F-1 · 2027-03-30');
+    assert.equal(f[0].categoria, '— → SERVICIOS');
+    assert.equal(f[0].monto, '— → ₡1 000,00');
+    assert.equal(f[1].tipoTexto, 'Anulada');
+    assert.equal(f[1].cxp, 'CxP #3');
+    assert.equal(f[1].monto, '₡500,50 → —');
+    assert.equal(f[2].categoria, 'A → B');
+    assert.equal(f[2].monto, '₡10,00 → ₡20,00');
+    assert.deepEqual(plano(U.filasCambios(null)), []);
+});
+
+test('cambios: diferencia por impuesto con signo y sección solo con cambios', () => {
+    const d = U.formatoDiferenciaCambios({ iva: '130.00', renta: '-5.50' });
+    assert.equal(d[0].valor, '+₡130,00');
+    assert.equal(d[1].valor, '-₡5,50');
+    assert.equal(U.formatoDiferenciaCambios(null), null);
+    assert.equal(U.seccionCambios({ cambios: [] }), null);
+    assert.equal(U.seccionCambios({ cambios: null, diferenciaCambios: { iva: '1', renta: '1' } }), null);
+    const s = U.seccionCambios({ cambios: [{ tipo: 'NUEVA', cxpId: 1 }], diferenciaCambios: { iva: '1.00', renta: '0.00' } });
+    assert.equal(s.filas.length, 1);
+    assert.equal(s.diferencia[1].valor, '₡0,00');
+});
+
+test('aviso de recalcular: solo con texto', () => {
+    assert.equal(U.avisoRecalcular({ avisoRecalcular: 'Recalcule' }), 'Recalcule');
+    assert.equal(U.avisoRecalcular({ avisoRecalcular: null }), null);
+    assert.equal(U.avisoRecalcular({ avisoRecalcular: '  ' }), null);
+    assert.equal(U.avisoRecalcular(null), null);
+});
+
+test('borradores: requisito, validación y cuerpo de CALCULAR', () => {
+    assert.equal(U.requisitoBorradores({ borradoresPendientes: 0 }).requiere, false);
+    const r = U.requisitoBorradores({ borradoresPendientes: 3 });
+    assert.equal(r.requiere, true);
+    assert.equal(r.mensaje, 'Hay 3 borradores de compra pendientes en el trimestre');
+    assert.equal(U.textoBorradores(1), 'Hay 1 borrador de compra pendiente en el trimestre');
+    assert.deepEqual(plano(U.validarBorradores(false, true, 'x')), { valido: true, datos: {} });
+    assert.equal(U.validarBorradores(true, false, 'motivo largo valido').valido, false);
+    assert.equal(U.validarBorradores(true, true, 'corto').valido, false);
+    const ok = U.validarBorradores(true, true, '  motivo suficiente  ');
+    assert.deepEqual(plano(ok.datos), { confirmarBorradores: true, motivoBorradores: 'motivo suficiente' });
+    const panel = { anio: 2027, trimestre: 1 };
+    assert.deepEqual(plano(U.peticion('CALCULAR', panel, null, {}).cuerpo), { anio: 2027, trimestre: 1 });
+    assert.deepEqual(plano(U.peticion('CALCULAR', panel, null, ok.datos).cuerpo),
+        { anio: 2027, trimestre: 1, confirmarBorradores: true, motivoBorradores: 'motivo suficiente' });
+});
+
+test('borradores: 409 CONFIRMAR_BORRADORES revela la confirmación', () => {
+    assert.equal(U.borradoresDeError({ error: 'CONFIRMAR_BORRADORES', borradores: 2 }, 409), 2);
+    assert.equal(U.borradoresDeError({ error: 'OTRO' }, 409), null);
+    assert.equal(U.borradoresDeError({ error: 'CONFIRMAR_BORRADORES' }, 400), null);
+    assert.equal(U.requisitoBorradores(null, 2).requiere, true);
+});
