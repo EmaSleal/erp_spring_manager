@@ -3,6 +3,7 @@ package api.astro.whats_orders_manager.modules.d105.dto;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
+import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
 import api.astro.whats_orders_manager.modules.d105.service.ParametroRtsService.TramoEstado;
 
 import java.math.BigDecimal;
@@ -20,7 +21,8 @@ import java.util.Map;
 public record ParametroRtsVistaDTO(Long id, @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate vigenteDesde,
                                    BigDecimal factorRenta, boolean baseConIva, String nota, List<String> cuentas,
                                    Map<CategoriaD105, BigDecimal> factores, Integer usuarioId, LocalDateTime fechaRegistro,
-                                   boolean vigente, boolean proximo, boolean editable, String bloqueo) {
+                                   boolean vigente, boolean proximo, boolean editable, String bloqueo,
+                                   RedondeoRts redondeo) {
 
     public static ParametroRtsVistaDTO de(TramoEstado e) {
         return de(e.tramo(), e.vigente(), e.proximo(), e.editable(), e.bloqueo());
@@ -35,6 +37,6 @@ public record ParametroRtsVistaDTO(Long id, @JsonFormat(shape = JsonFormat.Shape
             }
         }
         return new ParametroRtsVistaDTO(t.getId(), t.getVigenteDesde(), t.getFactorRenta(), t.isBaseConIva(), t.getNota(),
-            t.codigosCuentas(), factores, t.getUsuarioId(), t.getFechaRegistro(), vigente, proximo, editable, bloqueo);
+            t.codigosCuentas(), factores, t.getUsuarioId(), t.getFechaRegistro(), vigente, proximo, editable, bloqueo, t.getRedondeo());
     }
 }

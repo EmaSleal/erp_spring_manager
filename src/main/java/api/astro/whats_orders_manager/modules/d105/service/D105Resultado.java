@@ -12,7 +12,9 @@ import java.util.Map;
 /**
  * Resultado inmutable del cálculo del D-105 de un rango (T-070). Con estado INCOMPLETO, {@code totalComputable},
  * {@code cuotaIva}, {@code renta}, {@code cuotaTotal} y {@code cuotaRedondeada} son null (solo se muestran los subtotales
- * del {@code resumen}).
+ * del {@code resumen}). T-072: {@code cuotaIva} y {@code renta} ya vienen redondeadas una vez según el parámetro {@code redondeo}
+ * del tramo; {@code cuotaTotal = cuotaIva + renta} y {@code cuotaRedondeada} es igual a {@code cuotaTotal} (se conserva por
+ * compatibilidad con las exportaciones).
  */
 public record D105Resultado(
     LocalDate desde,
@@ -57,10 +59,11 @@ public record D105Resultado(
                         String proveedorNombre, String regimenProveedor, String numeroComprobante, String claveComprobante,
                         String cuentaCodigo, String cuentaNombre, String codigoTarifa, MonedaFE moneda, BigDecimal tipoCambio,
                         BigDecimal base, BigDecimal iva, BigDecimal baseCrc, BigDecimal ivaCrc, BigDecimal totalCrc,
-                        BigDecimal montoComputableCrc, CategoriaD105 categoria, boolean incluida, String motivo) {
+                        BigDecimal montoComputableCrc, CategoriaD105 categoria, boolean incluida, String motivo,
+                        Long lineaId) {
     }
 
-    /** Subtotal por categoría; {@code cuota} = Σ montoComputable × factor, a 2 decimales. */
+    /** Subtotal por categoría; {@code cuota} = Σ montoComputable × factor con precisión completa (escala ≥ 6, sin redondear). */
     public record ResumenCategoria(CategoriaD105 categoria, long lineas, BigDecimal baseCrc, BigDecimal ivaCrc,
                                    BigDecimal montoComputable, BigDecimal factor, BigDecimal cuota) {
     }

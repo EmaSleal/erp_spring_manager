@@ -23,7 +23,9 @@ public enum TipoAsiento {
     AUTOMATICO_NOTA_CREDITO("Automático - Nota de crédito", "Generado automáticamente al aplicarse una nota de crédito"),
     /** T-049 (V50): asiento del pago de una devolución en dinero de un saldo a favor; salida de dinero, no un cobro. */
     AUTOMATICO_DEVOLUCION_SALDO_FAVOR("Automático - Devolución de saldo a favor",
-        "Generado automáticamente al pagar una devolución en dinero de un saldo a favor");
+        "Generado automáticamente al pagar una devolución en dinero de un saldo a favor"),
+    /** T-072 (V71): asientos de la declaración D-105 (cuota, pago y rectificativa); solo se revierten desde la declaración. */
+    AUTOMATICO_IMPUESTO("Automático - Impuesto", "Generado automáticamente por la declaración D-105 del régimen simplificado");
     
     private final String nombre;
     private final String descripcion;

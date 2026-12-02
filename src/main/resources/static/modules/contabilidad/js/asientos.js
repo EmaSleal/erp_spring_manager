@@ -106,6 +106,9 @@ function renderizarAsientos(asientos) {
             case 'AUTOMATICO_DEVOLUCION_SALDO_FAVOR':
                 tipoBadge = '<span class="badge bg-danger">Auto-Devolución saldo a favor</span>';
                 break;
+            case 'AUTOMATICO_IMPUESTO':
+                tipoBadge = '<span class="badge bg-primary">Auto-Impuesto D-105</span>';
+                break;
             case 'AJUSTE':
                 tipoBadge = '<span class="badge bg-warning">Ajuste</span>';
                 break;

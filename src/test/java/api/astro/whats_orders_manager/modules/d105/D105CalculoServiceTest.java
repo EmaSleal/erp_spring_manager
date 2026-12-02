@@ -4,6 +4,8 @@ import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRtsCategoria;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRtsCuenta;
+import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
+import api.astro.whats_orders_manager.modules.d105.service.RedondeoRtsNoDefinidoException;
 import api.astro.whats_orders_manager.modules.d105.repository.D105LineaRepository;
 import api.astro.whats_orders_manager.modules.d105.service.BorradoresCompraConsulta;
 import api.astro.whats_orders_manager.modules.d105.service.D105CalculoService;
@@ -70,8 +72,12 @@ class D105CalculoServiceTest {
     }
 
     private ParametroRts tramo(boolean baseConIva) {
+        return tramo(baseConIva, RedondeoRts.CENTIMOS);
+    }
+
+    private ParametroRts tramo(boolean baseConIva, RedondeoRts redondeo) {
         ParametroRts t = ParametroRts.builder().id(1L).vigenteDesde(DESDE).factorRenta(new BigDecimal("0.010")).baseConIva(baseConIva)
-            .nota("prueba").build();
+            .redondeo(redondeo).nota("prueba").build();
         Map<CategoriaD105, String> f = Map.of(CategoriaD105.CAT_13, "0.020", CategoriaD105.CAT_2, "0.0033",
             CategoriaD105.CAT_1, "0.00125", CategoriaD105.CAT_4, "0.001", CategoriaD105.EXENTAS, "0.0",
             CategoriaD105.PROVEEDOR_RTS, "0.0");
@@ -117,7 +123,7 @@ class D105CalculoServiceTest {
         assertThat(r.cuotaIva()).isEqualByComparingTo("45831.25");
         assertThat(r.renta()).isEqualByComparingTo("27650.00");
         assertThat(r.cuotaTotal()).isEqualByComparingTo("73481.25");
-        assertThat(r.cuotaRedondeada()).isEqualByComparingTo("73481");
+        assertThat(r.cuotaRedondeada()).isEqualByComparingTo("73481.25"); // T-072: antes 73481 (a colones); ahora = cuotaTotal
         assertThat(r.lineas()).allMatch(Linea::incluida);
         assertThat(r.borradoresSinConfirmar()).isZero();
         assertThat(r.avisos()).extracting(D105Resultado.Aviso::tipo)
@@ -149,7 +155,7 @@ class D105CalculoServiceTest {
         assertThat(l.baseCrc()).isEqualByComparingTo("51234.50");
         assertThat(l.ivaCrc()).isEqualByComparingTo("6660.49");
         assertThat(l.montoComputableCrc()).isEqualByComparingTo("57894.99");
-        assertThat(r.resumen().get(0).cuota()).isEqualByComparingTo("1157.90");
+        assertThat(r.resumen().get(0).cuota()).isEqualByComparingTo("1157.8998"); // T-072: antes 1157.90 (redondeada por categoría)
         assertThat(r.cuotaTotal()).isEqualByComparingTo("1736.85");
     }
 
@@ -270,6 +276,61 @@ class D105CalculoServiceTest {
         D105Resultado r = servicio.calcular(DESDE, HASTA);
         assertThat(r.borradoresSinConfirmar()).isEqualTo(3);
         assertThat(r.avisos()).anyMatch(a -> a.tipo().equals(D105Resultado.AVISO_BORRADORES) && a.mensaje().startsWith("3 "));
+    }
+
+    // ── T-072 (ADR-087): redondeo único por impuesto, parámetro del tramo ─────────────────────────────────────────────
+
+    @Test
+    @DisplayName("T-072 COLONES: la cuota IVA es el redondeo de la suma de categorías (5), no la suma de categorías redondeadas (3 + 1 = 4)")
+    void redondeoColonesUnaSolaVez() {
+        tramo(false, RedondeoRts.COLONES);
+        compra("5.3.01", "03", "1010", "0");
+        compra("5.3.01", "02", "1010", "0");
+        D105Resultado r = servicio.calcular(DESDE, HASTA);
+        assertThat(r.resumen().get(1).cuota()).isEqualByComparingTo("3.333000");
+        assertThat(r.resumen().get(2).cuota()).isEqualByComparingTo("1.262500");
+        assertThat(r.resumen().get(1).cuota().scale()).isGreaterThanOrEqualTo(6);
+        assertThat(r.resumen().get(2).cuota().scale()).isGreaterThanOrEqualTo(6);
+        assertThat(r.cuotaIva()).isEqualByComparingTo("5"); // Σ = 4.5955; por categoría habría dado 3 + 1 = 4
+        assertThat(r.renta()).isEqualByComparingTo("20"); // 0.010 × 2020 = 20.20
+        assertThat(r.cuotaTotal()).isEqualByComparingTo("25");
+        assertThat(r.cuotaTotal().scale()).isZero();
+        assertThat(r.cuotaRedondeada()).isEqualByComparingTo(r.cuotaTotal());
+    }
+
+    @Test
+    @DisplayName("T-072 CENTIMOS: la cuota IVA es el redondeo de la suma (4,60), no la suma de categorías a 2 decimales (3,33 + 1,26 = 4,59)")
+    void redondeoCentimosUnaSolaVez() {
+        tramo(false, RedondeoRts.CENTIMOS);
+        compra("5.3.01", "03", "1010", "0");
+        compra("5.3.01", "02", "1010", "0");
+        D105Resultado r = servicio.calcular(DESDE, HASTA);
+        assertThat(r.cuotaIva()).isEqualByComparingTo("4.60");
+        assertThat(r.cuotaIva().scale()).isEqualTo(2);
+        assertThat(r.renta()).isEqualByComparingTo("20.20");
+        assertThat(r.cuotaTotal()).isEqualByComparingTo("24.80");
+        assertThat(r.cuotaRedondeada()).isEqualByComparingTo("24.80");
+    }
+
+    @Test
+    @DisplayName("T-072: cada impuesto se redondea por separado, mitad hacia arriba, y el total es la suma de ambos ya redondeados")
+    void cadaImpuestoPorSeparado() {
+        tramo(false, RedondeoRts.COLONES);
+        compra("5.3.01", "08", "1025", "0"); // IVA 20.50 → 21; renta 0.010 × 1025 = 10.25 → 10
+        D105Resultado r = servicio.calcular(DESDE, HASTA);
+        assertThat(r.cuotaIva()).isEqualByComparingTo("21");
+        assertThat(r.renta()).isEqualByComparingTo("10");
+        assertThat(r.cuotaTotal()).isEqualByComparingTo("31");
+    }
+
+    @Test
+    @DisplayName("T-072: un tramo sin regla de redondeo falla con un error explícito y no consulta ninguna línea")
+    void sinRedondeo() {
+        tramo(true, null);
+        assertThatThrownBy(() -> servicio.calcular(DESDE, HASTA)).isInstanceOf(RedondeoRtsNoDefinidoException.class)
+            .isInstanceOf(ParametrosRtsNoDefinidosException.class)
+            .hasMessageContaining("vigente desde 2027-01-01").hasMessageContaining("regla de redondeo");
+        verifyNoInteractions(lineas);
     }
 
     @Test

@@ -30,4 +30,16 @@ class PermisosD105Test {
         assertThat(MatrizPermisos.getPermisos("GERENTE")).doesNotContain(p);
         assertThat(MatrizPermisos.getPermisos("VENDEDOR")).doesNotContain(p);
     }
+
+    @Test
+    @DisplayName("T-072: D105_DECLARAR es de Contabilidad, no crítico, y solo ADMIN lo tiene")
+    void declarar() {
+        Permiso p = Permiso.valueOf("D105_DECLARAR");
+        assertThat(p.getCategoria()).isEqualTo("Contabilidad");
+        assertThat(p.esCritico()).isFalse();
+        assertThat(p.getNombre()).isEqualTo("Declarar el D-105");
+        assertThat(MatrizPermisos.getPermisos("ADMIN")).contains(p);
+        assertThat(MatrizPermisos.getPermisos("GERENTE")).doesNotContain(p);
+        assertThat(MatrizPermisos.getPermisos("VENDEDOR")).doesNotContain(p);
+    }
 }

@@ -13,6 +13,12 @@ public class ParametrosRtsNoDefinidosException extends IllegalStateException {
         this.fecha = fecha;
     }
 
+    /** Para los errores de un tramo incompleto (p. ej. sin regla de redondeo): mismo manejo que la falta del tramo. */
+    protected ParametrosRtsNoDefinidosException(LocalDate fecha, String mensaje) {
+        super(mensaje);
+        this.fecha = fecha;
+    }
+
     public LocalDate getFecha() {
         return fecha;
     }

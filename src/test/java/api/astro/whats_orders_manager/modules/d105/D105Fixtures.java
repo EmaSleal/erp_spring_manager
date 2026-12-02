@@ -31,7 +31,7 @@ final class D105Fixtures {
                        boolean incluida, String motivo) {
         return new Linea(LocalDate.of(2027, 1, 15), 1L, cxp, "3-101-000001", "Proveedor, \"Uno\" S.A.", "GENERAL", "00100001010000000001",
             "50615012700310100000100100001010000000001100000001", cuenta, "Compras", tarifa, MonedaFE.CRC, null, bd(base), bd(iva),
-            bd(base), bd(iva), bd(base).add(bd(iva)), computable == null ? null : bd(computable), cat, incluida, motivo);
+            bd(base), bd(iva), bd(base).add(bd(iva)), computable == null ? null : bd(computable), cat, incluida, motivo, null);
     }
 
     /** Informe §2.2 con base con IVA: 2.260.000 al 13 % y 505.000 al 1 %; factores 0,020 y 0,00125; renta 0,010. */

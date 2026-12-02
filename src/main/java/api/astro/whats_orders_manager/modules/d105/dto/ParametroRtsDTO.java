@@ -1,6 +1,7 @@
 package api.astro.whats_orders_manager.modules.d105.dto;
 
 import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
+import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -26,4 +27,6 @@ public class ParametroRtsDTO {
     private Map<CategoriaD105, BigDecimal> factores;
     private String nota;
     private Boolean confirmarFactorIgualCat13;
+    /** Obligatorio, sin valor por defecto (T-072). */
+    private RedondeoRts redondeo;
 }

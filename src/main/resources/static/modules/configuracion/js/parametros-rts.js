@@ -1,6 +1,6 @@
 /**
  * T-070 (ADR-075): pantalla de parámetros del D-105 (Configuración). Historial de tramos por vigencia y alta/edición de
- * tramos con los seis factores. Todo se pinta con createElement y textContent. Las funciones puras se exponen en
+ * tramos con los seis factores y la regla de redondeo (T-072, obligatoria y sin valor por defecto). Todo se pinta con createElement y textContent. Las funciones puras se exponen en
  * window.ParametrosRtsUI para probarlas con node --test sin DOM real.
  */
 (function (global) {
@@ -11,6 +11,7 @@
         ['EXENTAS', 'Exentas'], ['PROVEEDOR_RTS', 'Proveedor RTS']
     ];
     const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+    const REDONDEOS = { COLONES: 'A colones', CENTIMOS: 'A céntimos' };
 
     /** Número decimal digitado («0.02» o «0,02»), o null si no es válido o es negativo. */
     function aFactor(valor) {
@@ -35,6 +36,9 @@
     function armarCuerpo(f) {
         if (!FECHA_ISO.test(String(f.vigenteDesde || ''))) return { error: 'Indique una fecha de inicio válida', cuerpo: null };
         if (f.baseConIva !== 'true' && f.baseConIva !== 'false') return { error: 'Indique si la base es con IVA o sin IVA', cuerpo: null };
+        if (!Object.prototype.hasOwnProperty.call(REDONDEOS, f.redondeo)) {
+            return { error: 'Indique la regla de redondeo (a colones o a céntimos)', cuerpo: null };
+        }
         const renta = aFactor(f.factorRenta);
         if (renta === null) return { error: 'Indique el factor de renta', cuerpo: null };
         const cuentas = parsearCuentas(f.cuentas);
@@ -51,6 +55,7 @@
                 vigenteDesde: f.vigenteDesde,
                 factorRenta: Number(renta),
                 baseConIva: f.baseConIva === 'true',
+                redondeo: f.redondeo,
                 cuentas,
                 factores,
                 nota: f.nota || '',
@@ -61,6 +66,11 @@
 
     function estadoTramo(t) {
         return t.vigente ? 'Vigente hoy' : (t.proximo ? 'Próximo' : 'Otro');
+    }
+
+    /** Regla de redondeo del tramo; «Sin definir» en los tramos anteriores a T-072 (el cálculo no corre con ellos). */
+    function textoRedondeo(t) {
+        return t.redondeo && REDONDEOS[t.redondeo] ? REDONDEOS[t.redondeo] : 'Sin definir';
     }
 
     function textoFactores(t) {
@@ -94,7 +104,7 @@
         if (!lista || !lista.length) {
             const tr = d.createElement('tr');
             const td = celda(d, 'No hay parámetros del D-105 registrados: el D-105 no se calcula hasta cargar un tramo', 'text-center text-muted py-3');
-            td.setAttribute('colspan', '8');
+            td.setAttribute('colspan', '9');
             tr.appendChild(td);
             cuerpo.appendChild(tr);
             return;
@@ -106,6 +116,7 @@
             tr.appendChild(celda(d, t.vigenteDesde, 'fw-bold'));
             tr.appendChild(celda(d, estadoTramo(t)));
             tr.appendChild(celda(d, t.baseConIva ? 'Con IVA' : 'Sin IVA'));
+            tr.appendChild(celda(d, textoRedondeo(t), t.redondeo ? '' : 'text-danger fw-semibold'));
             tr.appendChild(celda(d, t.factorRenta));
             tr.appendChild(celda(d, textoFactores(t), 'small'));
             tr.appendChild(celda(d, (t.cuentas || []).join(', ')));
@@ -126,7 +137,7 @@
         });
     }
 
-    global.ParametrosRtsUI = { aFactor, parsearCuentas, armarCuerpo, pintarHistorial, estadoTramo, textoFactores, CATEGORIAS };
+    global.ParametrosRtsUI = { aFactor, parsearCuentas, armarCuerpo, pintarHistorial, estadoTramo, textoFactores, textoRedondeo, CATEGORIAS, REDONDEOS };
 
     // ── Página (solo con DOM real) ──────────────────────────────────────────────
 
@@ -171,6 +182,7 @@
         enEdicion = t.id;
         porId('rtsDesde').value = t.vigenteDesde;
         porId('rtsBase').value = String(!!t.baseConIva);
+        porId('rtsRedondeo').value = t.redondeo || '';
         porId('rtsRenta').value = t.factorRenta;
         porId('rtsCuentas').value = (t.cuentas || []).join(', ');
         porId('rtsNota').value = t.nota || '';
@@ -207,7 +219,7 @@
         const factores = {};
         CATEGORIAS.forEach(([c]) => { factores[c] = porId('rtsFactor_' + c).value; });
         const r = armarCuerpo({
-            vigenteDesde: porId('rtsDesde').value, baseConIva: porId('rtsBase').value, factorRenta: porId('rtsRenta').value,
+            vigenteDesde: porId('rtsDesde').value, baseConIva: porId('rtsBase').value, redondeo: porId('rtsRedondeo').value, factorRenta: porId('rtsRenta').value,
             cuentas: porId('rtsCuentas').value, factores, nota: porId('rtsNota').value, confirmar: porId('rtsConfirmar').checked
         });
         const error = porId('rtsError');

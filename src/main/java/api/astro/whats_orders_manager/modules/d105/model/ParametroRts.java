@@ -39,6 +39,14 @@ public class ParametroRts {
     @Column(name = "base_con_iva", nullable = false)
     private boolean baseConIva;
 
+    /**
+     * Regla de redondeo del monto declarado (T-072). Sin valor por defecto: los tramos anteriores a T-072 quedan nulos y el
+     * cálculo falla con un error explícito hasta que se cargue un tramo con la regla.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "redondeo", length = 10)
+    private RedondeoRts redondeo;
+
     @Column(length = 500)
     private String nota;
 

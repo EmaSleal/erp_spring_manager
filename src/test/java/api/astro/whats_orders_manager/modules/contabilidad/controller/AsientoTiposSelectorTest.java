@@ -39,6 +39,9 @@ class AsientoTiposSelectorTest {
         List<TipoAsiento> tipos = (List<TipoAsiento>) model.getAttribute("tiposAsiento");
         assertThat(tipos).isNotEmpty().noneMatch(TipoAsiento::esAutomatico);
         assertThat(tipos).contains(TipoAsiento.MANUAL, TipoAsiento.AJUSTE);
+        // T-072: el tipo del asiento de la declaración D-105 no se ofrece en el formulario manual
+        assertThat(TipoAsiento.AUTOMATICO_IMPUESTO.esAutomatico()).isTrue();
+        assertThat(tipos).doesNotContain(TipoAsiento.AUTOMATICO_IMPUESTO);
     }
 
     @Test

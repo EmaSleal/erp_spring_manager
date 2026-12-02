@@ -3,6 +3,7 @@ package api.astro.whats_orders_manager.modules.d105;
 import api.astro.whats_orders_manager.modules.d105.dto.ParametroRtsDTO;
 import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
+import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
 import api.astro.whats_orders_manager.modules.d105.repository.ParametroRtsRepository;
 import api.astro.whats_orders_manager.modules.d105.service.ParametroRtsService;
 import api.astro.whats_orders_manager.modules.d105.service.ParametrosRtsNoDefinidosException;
@@ -99,7 +100,8 @@ class ParametroRtsServiceJpaTest {
     }
 
     private static ParametroRtsDTO dto(LocalDate desde) {
-        return new ParametroRtsDTO(desde, new BigDecimal("0.010"), true, List.of("5.3.01"), factores(), "prueba", null);
+        return new ParametroRtsDTO(desde, new BigDecimal("0.010"), true, List.of("5.3.01"), factores(), "prueba", null,
+            RedondeoRts.COLONES);
     }
 
     @Test
@@ -109,6 +111,7 @@ class ParametroRtsServiceJpaTest {
         ParametroRts leido = service.vigenteEn(FUTURO);
         assertThat(leido.getId()).isEqualTo(t.getId());
         assertThat(leido.isBaseConIva()).isTrue();
+        assertThat(leido.getRedondeo()).isEqualTo(RedondeoRts.COLONES);
         assertThat(leido.factorDe(CategoriaD105.CAT_1)).isEqualByComparingTo("0.00125");
         assertThat(leido.codigosCuentas()).containsExactly("5.3.01");
         verify(actividadService).registrarActividad(eq(7), eq("PARAMETRO_RTS_CREADO"), any(), eq("ParametroRts"), eq(t.getId().intValue()));
@@ -208,6 +211,22 @@ class ParametroRtsServiceJpaTest {
         ParametroRtsDTO d = dto(FUTURO);
         d.setBaseConIva(null);
         assertThatThrownBy(() -> service.crear(d, usuario)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("base");
+    }
+
+    @Test
+    @DisplayName("T-072: sin redondeo se rechaza al crear y al corregir (no hay valor por defecto); la corrección lo cambia")
+    void redondeoObligatorio() {
+        ParametroRtsDTO d = dto(FUTURO);
+        d.setRedondeo(null);
+        assertThatThrownBy(() -> service.crear(d, usuario)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessage(ParametroRtsService.MSG_REDONDEO);
+        ParametroRts t = service.crear(dto(FUTURO), usuario);
+        assertThatThrownBy(() -> service.corregir(t.getId(), d, usuario)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessage(ParametroRtsService.MSG_REDONDEO);
+        ParametroRtsDTO centimos = dto(FUTURO);
+        centimos.setRedondeo(RedondeoRts.CENTIMOS);
+        service.corregir(t.getId(), centimos, usuario);
+        assertThat(service.vigenteEn(FUTURO).getRedondeo()).isEqualTo(RedondeoRts.CENTIMOS);
     }
 
     @Test
