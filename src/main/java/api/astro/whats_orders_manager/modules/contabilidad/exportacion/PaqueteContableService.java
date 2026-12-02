@@ -11,6 +11,7 @@ import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContab
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService.MovimientoCuenta;
 import api.astro.whats_orders_manager.modules.contabilidad.service.CalculoContableService.SaldoCuenta;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ public class PaqueteContableService {
     private final AsientoContableRepository asientoRepository;
     private final IvaPorTarifaService ivaService;
     private final ConciliacionContable conciliacion;
+    private final ObjectProvider<ProveedorResumenD105> resumenD105;
 
     /** @throws IllegalArgumentException si {@code desde} es posterior a {@code hasta} */
     public PaqueteContableDatos armar(LocalDate desde, LocalDate hasta) {
@@ -49,6 +51,10 @@ public class PaqueteContableService {
             diario(desde, hasta), mayor(desde, hasta, comprobacion), comprobacion,
             calculo.generarEstadoResultados(desde, hasta), calculo.generarBalanceGeneral(hasta),
             ivaService.calcular(desde, hasta), List.of());
+        ProveedorResumenD105 proveedor = resumenD105.getIfAvailable();
+        if (proveedor != null) {
+            datos = datos.conD105(proveedor.resumenDelUltimoMes(desde, hasta).orElse(null));
+        }
         return datos.conControles(conciliacion.controlar(datos));
     }
 

@@ -2,7 +2,58 @@
 // PERÍODOS CONTABLES Y CIERRE MENSUAL (ADR-079)
 // ============================================
 
+// ============================================
+// LÓGICA PURA DEL CIERRE (T-073: excepción «Cerrar sin D-105»), expuesta en window.PeriodosCierre
+// ============================================
+(function (global) {
+    'use strict';
+    const MENSAJE_D105 = 'Calcule y contabilice el D-105 del trimestre antes de cerrar';
+
+    function validarMotivo(motivo) {
+        const t = (motivo === null || motivo === undefined) ? '' : String(motivo).trim();
+        if (t.length < 10 || t.length > 300) return { valido: false, mensaje: 'El motivo es obligatorio y debe tener entre 10 y 300 caracteres.' };
+        return { valido: true, motivo: t };
+    }
+
+    /**
+     * Estado del botón «Confirmar cierre» y cuerpo de la petición. Con bloqueoD105 el cierre solo se habilita si el
+     * usuario puede (puedeCerrarSinD105), marcó la casilla y dio un motivo válido; el cuerpo es {sinD105:true, motivo}.
+     * Los demás bloqueantes mantienen el comportamiento previo (aptoParaCerrar). Los demás casos envían {}.
+     */
+    function estadoCierre(prevalidacion, sinD105, motivo) {
+        const p = prevalidacion || {};
+        const bloqueo = p.bloqueoD105 === true;
+        const otros = (p.bloqueantes || []).filter(m => String(m).indexOf('D-105') < 0);
+        const aptoSinD105 = bloqueo ? otros.length === 0 : p.aptoParaCerrar === true;
+        const puede = p.puedeCerrarSinD105 === true;
+        const base = {
+            mostrarExcepcion: bloqueo && puede && otros.length === 0,
+            mensajeD105: bloqueo ? MENSAJE_D105 : null
+        };
+        if (!bloqueo) {
+            return Object.assign(base, { habilitado: p.aptoParaCerrar === true, cuerpo: {}, error: null });
+        }
+        if (!aptoSinD105 || !puede) {
+            return Object.assign(base, { habilitado: false, cuerpo: null, error: null });
+        }
+        if (!sinD105) {
+            return Object.assign(base, { habilitado: false, cuerpo: null, error: null });
+        }
+        const v = validarMotivo(motivo);
+        if (!v.valido) return Object.assign(base, { habilitado: false, cuerpo: null, error: v.mensaje });
+        return Object.assign(base, { habilitado: true, cuerpo: { sinD105: true, motivo: v.motivo }, error: null });
+    }
+
+    function contadorMotivo(motivo) {
+        const n = (motivo === null || motivo === undefined) ? 0 : String(motivo).length;
+        return n + '/300';
+    }
+
+    global.PeriodosCierre = { MENSAJE_D105, validarMotivo, estadoCierre, contadorMotivo };
+})(typeof window !== 'undefined' ? window : globalThis);
+
 let periodoSeleccionado = { anio: null, mes: null, etiqueta: '' };
+let prevalidacionActual = null;
 
 function simboloMonedaPeriodos() {
     const tabla = document.getElementById('tablaPeriodos');
@@ -37,12 +88,19 @@ async function abrirModalCerrar(anio, mes, etiqueta) {
         resumen.textContent = `Asientos contabilizados: ${data.cantidadAsientosContabilizados} | Debe: ${formatearMontoPeriodo(data.totalDebe)} | Haber: ${formatearMontoPeriodo(data.totalHaber)}`;
         body.appendChild(resumen);
 
+        prevalidacionActual = data;
+        if (data.bloqueoD105) {
+            const aviso = document.createElement('div');
+            aviso.className = 'alert alert-warning';
+            aviso.id = 'cerrarAvisoD105';
+            aviso.textContent = PeriodosCierre.MENSAJE_D105;
+            body.appendChild(aviso);
+        }
         if (data.aptoParaCerrar) {
             const ok = document.createElement('div');
             ok.className = 'alert alert-success mb-0';
             ok.textContent = 'Todas las prevalidaciones se cumplen. Al cerrar se guardará la foto de totales y el período quedará bloqueado.';
             body.appendChild(ok);
-            btn.disabled = false;
         } else {
             const alerta = document.createElement('div');
             alerta.className = 'alert alert-danger mb-0';
@@ -58,20 +116,72 @@ async function abrirModalCerrar(anio, mes, etiqueta) {
             });
             alerta.appendChild(ul);
             body.appendChild(alerta);
-            btn.disabled = true;
         }
+        if (PeriodosCierre.estadoCierre(data, false, '').mostrarExcepcion) {
+            body.appendChild(crearBloqueExcepcionD105());
+        }
+        actualizarEstadoCierre();
     } catch (e) {
         body.textContent = 'No se pudo prevalidar el período.';
     }
 }
 
+function crearBloqueExcepcionD105() {
+    const cont = document.createElement('div');
+    cont.className = 'mt-3 border rounded p-3';
+    cont.id = 'bloqueExcepcionD105';
+    cont.innerHTML = '<div class="form-check mb-2">' +
+        '<input class="form-check-input" type="checkbox" id="chkSinD105">' +
+        '<label class="form-check-label fw-semibold" for="chkSinD105">Cerrar sin D-105</label></div>' +
+        '<div id="grupoMotivoSinD105" style="display:none">' +
+        '<label class="form-label small" for="txtMotivoSinD105">Motivo (10 a 300 caracteres, queda en el historial del período)</label>' +
+        '<textarea id="txtMotivoSinD105" class="form-control" rows="3" maxlength="300"></textarea>' +
+        '<div class="d-flex justify-content-between small"><span class="text-danger" id="errorMotivoSinD105"></span>' +
+        '<span class="text-muted" id="contadorMotivoSinD105">0/300</span></div></div>';
+    cont.querySelector('#chkSinD105').addEventListener('change', actualizarEstadoCierre);
+    cont.querySelector('#txtMotivoSinD105').addEventListener('input', actualizarEstadoCierre);
+    return cont;
+}
+
+function actualizarEstadoCierre() {
+    const chk = document.getElementById('chkSinD105');
+    const txt = document.getElementById('txtMotivoSinD105');
+    const marcado = !!(chk && chk.checked);
+    const motivo = txt ? txt.value : '';
+    const est = PeriodosCierre.estadoCierre(prevalidacionActual, marcado, motivo);
+    const grupo = document.getElementById('grupoMotivoSinD105');
+    if (grupo) grupo.style.display = marcado ? 'block' : 'none';
+    const contador = document.getElementById('contadorMotivoSinD105');
+    if (contador) contador.textContent = PeriodosCierre.contadorMotivo(motivo);
+    const err = document.getElementById('errorMotivoSinD105');
+    if (err) err.textContent = (marcado && motivo.trim() !== '') ? (est.error || '') : '';
+    document.getElementById('btnConfirmarCierre').disabled = !est.habilitado;
+}
+
+function mostrarErrorCierre(mensaje) {
+    const body = document.getElementById('cerrarContenido');
+    let el = document.getElementById('errorCierrePeriodo');
+    if (!el) {
+        el = document.createElement('div');
+        el.className = 'alert alert-danger mt-3 mb-0';
+        el.id = 'errorCierrePeriodo';
+        body.appendChild(el);
+    }
+    el.textContent = mensaje;
+}
+
 async function confirmarCierrePeriodo() {
+    const chk = document.getElementById('chkSinD105');
+    const txt = document.getElementById('txtMotivoSinD105');
+    const est = PeriodosCierre.estadoCierre(prevalidacionActual, !!(chk && chk.checked), txt ? txt.value : '');
+    if (!est.habilitado) return;
     try {
-        await httpPost(`/api/contabilidad/periodos/${periodoSeleccionado.anio}/${periodoSeleccionado.mes}/cerrar`, {});
+        await httpPost(`/api/contabilidad/periodos/${periodoSeleccionado.anio}/${periodoSeleccionado.mes}/cerrar`, est.cuerpo);
         showToast('success', `Período ${periodoSeleccionado.etiqueta} cerrado exitosamente`);
         setTimeout(() => location.reload(), 900);
     } catch (e) {
-        // Error ya mostrado por common.js
+        // Toast ya mostrado por common.js (409 D-105 pendiente, 400 motivo, 403 sin permiso); se repite en el modal
+        if (e && e.message) mostrarErrorCierre(e.message);
     }
 }
 

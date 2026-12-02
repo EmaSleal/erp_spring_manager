@@ -27,9 +27,12 @@ import api.astro.whats_orders_manager.modules.d105.service.AsientoDeclaracionRts
 import api.astro.whats_orders_manager.modules.d105.service.D105CalculoService;
 import api.astro.whats_orders_manager.modules.d105.service.D105Resultado;
 import api.astro.whats_orders_manager.modules.d105.service.D105Resultado.Estado;
+import api.astro.whats_orders_manager.modules.d105.service.BorradoresPendientesException;
 import api.astro.whats_orders_manager.modules.d105.service.DeclaracionRtsConflictoException;
 import api.astro.whats_orders_manager.modules.d105.service.DeclaracionRtsService;
 import api.astro.whats_orders_manager.modules.d105.service.ParametroRtsService;
+import api.astro.whats_orders_manager.modules.d105.service.PrevalidacionD105Declarado;
+import api.astro.whats_orders_manager.modules.d105.service.ResumenD105Paquete;
 import api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte;
 import api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte.Intervalos;
 import api.astro.whats_orders_manager.modules.regimen.RelojMutable;
@@ -56,6 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -80,7 +84,8 @@ import static org.mockito.Mockito.when;
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
 @Import({AsientoContableService.class, NumeracionDocumentos.class, SecuenciaServiceJpa.class, ValidadorPeriodoAsiento.class,
-        AsientoDeclaracionRtsService.class, DeclaracionRtsService.class, DeclaracionRtsServiceJpaTest.Reloj.class})
+        AsientoDeclaracionRtsService.class, DeclaracionRtsService.class, PrevalidacionD105Declarado.class, ResumenD105Paquete.class,
+        DeclaracionRtsServiceJpaTest.Reloj.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("T-072 — declaración D-105: ciclo, asientos y saldos (H2)")
 class DeclaracionRtsServiceJpaTest {
@@ -109,6 +114,8 @@ class DeclaracionRtsServiceJpaTest {
     @Autowired private PeriodoContableRepository periodoRepository;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PrevalidacionD105Declarado reglaCierre;
+    @Autowired private ResumenD105Paquete resumenPaquete;
 
     @MockitoBean private D105CalculoService calculo;
     @MockitoBean private ParametroRtsService parametros;
@@ -741,5 +748,174 @@ class DeclaracionRtsServiceJpaTest {
         assertThat(v.hoy()).isNull();
         assertThat(v.hoyError()).contains("regla de redondeo");
         assertThat(v.acciones()).isEmpty();
+    }
+
+    // ── T-073 ────────────────────────────────────────────────────────────────
+
+    private static D105Resultado conBorradores(D105Resultado r, long borradores) {
+        return new D105Resultado(r.desde(), r.hasta(), r.tramo(), r.intervalosSimplificado(), r.intervalosExcluidos(),
+                r.diasExcluidos(), r.tramoCambiaEnRango(), r.estado(), r.lineas(), r.resumen(), r.totalComputable(), r.cuotaIva(),
+                r.renta(), r.cuotaTotal(), r.cuotaRedondeada(), r.avisos(), borradores);
+    }
+
+    /** Copia del resultado con el monto computable y la categoría de una línea cambiados. */
+    private static D105Resultado conLineaCambiada(D105Resultado r, long lineaId, String monto, CategoriaD105 categoria) {
+        List<D105Resultado.Linea> lineas = r.lineas().stream().map(l -> l.lineaId() != lineaId ? l
+                : new D105Resultado.Linea(l.fechaComprobante(), l.cxpId(), l.cxpNumero(), l.proveedorCedula(), l.proveedorNombre(),
+                        l.regimenProveedor(), l.numeroComprobante(), l.claveComprobante(), l.cuentaCodigo(), l.cuentaNombre(),
+                        l.codigoTarifa(), l.moneda(), l.tipoCambio(), l.base(), l.iva(), l.baseCrc(), l.ivaCrc(), l.totalCrc(), bd(monto),
+                        categoria, l.incluida(), l.motivo(), l.lineaId())).toList();
+        return new D105Resultado(r.desde(), r.hasta(), r.tramo(), r.intervalosSimplificado(), r.intervalosExcluidos(),
+                r.diasExcluidos(), r.tramoCambiaEnRango(), r.estado(), lineas, r.resumen(), r.totalComputable(), r.cuotaIva(),
+                r.renta(), r.cuotaTotal(), r.cuotaRedondeada(), r.avisos(), r.borradoresSinConfirmar());
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 6: una CxP tardía aparece como NUEVA con la diferencia por impuesto; la pantalla ofrece RECTIFICAR")
+    void cambiosConCxpTardia() {
+        presentada();
+        actual = resultado("115", "57", 1L, 2L, 3L);
+        DeclaracionesRtsVistaDTO v = servicio.consultar(2027, 1, true);
+        assertThat(v.cambios()).hasSize(1);
+        DeclaracionesRtsVistaDTO.Cambio c = v.cambios().get(0);
+        assertThat(c.tipo()).isEqualTo("NUEVA");
+        assertThat(c.cxpLineaId()).isEqualTo(3L);
+        assertThat(c.numeroCxp()).isEqualTo("CP-3");
+        assertThat(c.computableAntes()).isNull();
+        assertThat(c.computableHoy()).isEqualTo("1000.00");
+        assertThat(v.diferenciaCambios().iva()).isEqualTo("15.00");
+        assertThat(v.diferenciaCambios().renta()).isEqualTo("7.00");
+        assertThat(v.acciones()).contains("RECTIFICAR");
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 6: una CxP anulada aparece como ANULADA; un monto o una categoría distintos, como CAMBIADA")
+    void cambiosConCxpAnuladaYCambiada() {
+        pagada();
+        actual = resultado("50", "25", 1L);
+        DeclaracionesRtsVistaDTO v = servicio.consultar(2027, 1, true);
+        assertThat(v.cambios()).hasSize(1);
+        assertThat(v.cambios().get(0).tipo()).isEqualTo("ANULADA");
+        assertThat(v.cambios().get(0).cxpLineaId()).isEqualTo(2L);
+        assertThat(v.cambios().get(0).computableAntes()).isEqualTo("1000.00");
+        assertThat(v.cambios().get(0).categoriaAntes()).isEqualTo("CAT_13");
+        assertThat(v.diferenciaCambios().iva()).isEqualTo("-50.00");
+        assertThat(v.diferenciaCambios().renta()).isEqualTo("-25.00");
+        assertThat(v.acciones()).contains("RECTIFICAR");
+
+        actual = conLineaCambiada(resultado("100", "50", 1L, 2L), 2L, "900.00", CategoriaD105.CAT_4);
+        DeclaracionesRtsVistaDTO w = servicio.consultar(2027, 1, true);
+        assertThat(w.cambios()).hasSize(1);
+        DeclaracionesRtsVistaDTO.Cambio c = w.cambios().get(0);
+        assertThat(c.tipo()).isEqualTo("CAMBIADA");
+        assertThat(c.categoriaAntes()).isEqualTo("CAT_13");
+        assertThat(c.categoriaHoy()).isEqualTo("CAT_4");
+        assertThat(c.computableAntes()).isEqualTo("1000.00");
+        assertThat(c.computableHoy()).isEqualTo("900.00");
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 6: sin cambios la lista está vacía y no hay RECTIFICAR; sin declaración PRESENTADA o PAGADA no hay lista")
+    void cambiosSoloConPresentadaOPagada() {
+        assertThat(servicio.consultar(2027, 1, true).cambios()).isNull();
+        calcular();
+        DeclaracionesRtsVistaDTO calculada = servicio.consultar(2027, 1, true);
+        assertThat(calculada.cambios()).isNull();
+        assertThat(calculada.diferenciaCambios()).isNull();
+        servicio.presentar(calculada.vigente().id(), "TRIBU-1", LocalDate.of(2027, 4, 3), usuario);
+        DeclaracionesRtsVistaDTO v = servicio.consultar(2027, 1, true);
+        assertThat(v.cambios()).isEmpty();
+        assertThat(v.diferenciaCambios().iva()).isEqualTo("0.00");
+        assertThat(v.acciones()).doesNotContain("RECTIFICAR");
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 7: con borradores pendientes calcular exige confirmar con motivo (409 con la cantidad) y guarda el motivo")
+    void borradoresPendientes() {
+        actual = conBorradores(resultado("100", "50", 1L, 2L), 2);
+        assertThat(servicio.consultar(2027, 1, true).borradoresPendientes()).isEqualTo(2);
+
+        assertThatThrownBy(this::calcular).isInstanceOf(BorradoresPendientesException.class)
+                .hasMessage("Hay 2 borradores de compra pendientes en el trimestre; confirme con un motivo para contabilizar")
+                .satisfies(e -> assertThat(((BorradoresPendientesException) e).getBorradores()).isEqualTo(2));
+        assertThatThrownBy(() -> servicio.calcular(2027, 1, true, "corto", usuario)).isInstanceOf(BorradoresPendientesException.class);
+        assertThatThrownBy(() -> servicio.calcular(2027, 1, false, "Faltan compras que no llegarán nunca", usuario))
+                .isInstanceOf(BorradoresPendientesException.class);
+        assertThat(repository.count()).isZero();
+
+        DeclaracionRtsDTO d = servicio.calcular(2027, 1, true, "  Los borradores son compras de abril mal fechadas  ", usuario);
+        assertThat(d.estado()).isEqualTo("CALCULADA");
+        assertThat(d.motivoBorradores()).isEqualTo("Los borradores son compras de abril mal fechadas");
+        assertThat(servicio.consultar(2027, 1, true).vigente().motivoBorradores()).isEqualTo(d.motivoBorradores());
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 7: sin borradores no se pide nada y la confirmación enviada se ignora")
+    void sinBorradoresNoSePideNada() {
+        assertThat(servicio.consultar(2027, 1, true).borradoresPendientes()).isZero();
+        DeclaracionRtsDTO d = calcular();
+        assertThat(d.motivoBorradores()).isNull();
+        servicio.anular(d.id(), "Se anula para repetir el cálculo", usuario);
+        DeclaracionRtsDTO otra = servicio.calcular(2027, 1, true, "Motivo que no hace falta", usuario);
+        assertThat(otra.motivoBorradores()).isNull();
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 5: la declaración CALCULADA con un tramo que ya no es el vigente en el último día muestra avisoRecalcular")
+    void avisoRecalcular() {
+        calcular();
+        assertThat(servicio.consultar(2027, 1, true).avisoRecalcular()).isNull();
+        ParametroRts otro = ParametroRts.builder().id(2L).vigenteDesde(LocalDate.of(2027, 2, 1)).factorRenta(new BigDecimal("0.010"))
+                .baseConIva(true).redondeo(RedondeoRts.COLONES).build();
+        when(parametros.vigenteEn(any())).thenReturn(otro);
+        assertThat(servicio.consultar(2027, 1, true).avisoRecalcular())
+                .isEqualTo("Los parámetros del trimestre cambiaron desde que se contabilizó; recalcule");
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 2 (base real): marzo se bloquea sin ORIGINAL en CALCULADA o posterior; ANULADA no cuenta; CALCULADA, PRESENTADA y PAGADA sí")
+    void cierreDeMarzoSegunLaDeclaracion() {
+        YearMonth marzo = YearMonth.of(2027, 3);
+        assertThat(reglaCierre.validar(marzo, HOY)).contains(PrevalidacionD105Declarado.MENSAJE);
+
+        DeclaracionRtsDTO d = calcular();
+        assertThat(reglaCierre.validar(marzo, HOY)).isEmpty();
+        servicio.anular(d.id(), "Se anula para repetir el cálculo", usuario);
+        assertThat(reglaCierre.validar(marzo, HOY)).as("solo ANULADA").contains(PrevalidacionD105Declarado.MENSAJE);
+
+        DeclaracionRtsDTO otra = calcular();
+        servicio.presentar(otra.id(), "TRIBU-1", LocalDate.of(2027, 4, 3), usuario);
+        assertThat(reglaCierre.validar(marzo, HOY)).as("PRESENTADA").isEmpty();
+        servicio.pagar(otra.id(), HOY, null, usuario);
+        assertThat(reglaCierre.validar(marzo, HOY)).as("PAGADA").isEmpty();
+
+        assertThat(reglaCierre.validar(YearMonth.of(2027, 2), HOY)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 1 (base real): un trimestre sin días SIMPLIFICADO no se bloquea aunque no haya declaración")
+    void trimestreGeneralNoSeBloquea() {
+        when(politica.intervalosSimplificado(any(), any())).thenReturn(new Intervalos(List.of(), List.of()));
+        assertThat(reglaCierre.validar(YearMonth.of(2026, 12), HOY)).isEmpty();
+        assertThat(reglaCierre.validar(YearMonth.of(2027, 3), HOY)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-073 criterio 8 (base real): el resumen del paquete es el de la declaración vigente del trimestre; ANULADA o mes intermedio, ninguno")
+    void resumenDelPaquete() {
+        assertThat(resumenPaquete.resumenDelUltimoMes(LocalDate.of(2027, 3, 1), HASTA)).isEmpty();
+        DeclaracionRtsDTO d = calcular();
+        var r = resumenPaquete.resumenDelUltimoMes(LocalDate.of(2027, 3, 1), HASTA).orElseThrow();
+        assertThat(r.estado()).isEqualTo("CALCULADA");
+        assertThat(r.cuotaIva()).isEqualByComparingTo("100");
+        assertThat(r.renta()).isEqualByComparingTo("50");
+        assertThat(r.totalAPagar()).isEqualByComparingTo("150");
+        assertThat(r.asientoCuota()).startsWith("ASI-");
+        assertThat(r.numeroTribu()).isNull();
+        servicio.presentar(d.id(), "TRIBU-77", LocalDate.of(2027, 4, 3), usuario);
+        assertThat(resumenPaquete.resumenDelUltimoMes(DESDE, HASTA).orElseThrow().numeroTribu()).isEqualTo("TRIBU-77");
+        assertThat(resumenPaquete.resumenDelUltimoMes(LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 28))).isEmpty();
+        servicio.pagar(d.id(), HOY, null, usuario);
+        assertThat(resumenPaquete.resumenDelUltimoMes(DESDE, HASTA).orElseThrow().estado()).isEqualTo("PAGADA");
     }
 }

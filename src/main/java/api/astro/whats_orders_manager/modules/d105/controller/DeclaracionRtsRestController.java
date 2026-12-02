@@ -3,6 +3,7 @@ package api.astro.whats_orders_manager.modules.d105.controller;
 import api.astro.whats_orders_manager.modules.d105.dto.DeclaracionRtsDTO;
 import api.astro.whats_orders_manager.modules.d105.dto.DeclaracionRtsSolicitudes;
 import api.astro.whats_orders_manager.modules.d105.dto.DeclaracionesRtsVistaDTO;
+import api.astro.whats_orders_manager.modules.d105.service.BorradoresPendientesException;
 import api.astro.whats_orders_manager.modules.d105.service.DeclaracionRtsService;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.service.PermisoService;
@@ -50,8 +51,12 @@ public class DeclaracionRtsRestController {
     @PreAuthorize(DECLARAR)
     public ResponseEntity<DeclaracionRtsDTO> calcular(@RequestBody DeclaracionRtsSolicitudes.Calcular cuerpo,
                                                       Authentication authentication) {
+        if (cuerpo.confirmarBorradores() == null && cuerpo.motivoBorradores() == null) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(servicio.calcular(cuerpo.anio(), cuerpo.trimestre(), usuario(authentication)));
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(servicio.calcular(cuerpo.anio(), cuerpo.trimestre(), usuario(authentication)));
+            .body(servicio.calcular(cuerpo.anio(), cuerpo.trimestre(), cuerpo.confirmarBorradores(), cuerpo.motivoBorradores(),
+                usuario(authentication)));
     }
 
     @PostMapping("/{id}/recalcular")
@@ -93,6 +98,12 @@ public class DeclaracionRtsRestController {
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Map<String, String>> noAutenticado(AuthenticationException e) {
         return respuesta(HttpStatus.UNAUTHORIZED, "NO_AUTENTICADO", "Sesión no iniciada o vencida; inicie sesión de nuevo");
+    }
+
+    @ExceptionHandler(BorradoresPendientesException.class)
+    ResponseEntity<Map<String, Object>> borradoresPendientes(BorradoresPendientesException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(Map.of("error", "CONFIRMAR_BORRADORES", "message", e.getMessage(), "borradores", e.getBorradores()));
     }
 
     @ExceptionHandler(IllegalStateException.class)

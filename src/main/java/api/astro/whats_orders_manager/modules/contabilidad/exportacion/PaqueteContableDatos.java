@@ -20,7 +20,23 @@ import java.util.Map;
 public record PaqueteContableDatos(LocalDate desde, LocalDate hasta, long cantidadAsientos, List<FilaDiario> diario,
                                    List<CuentaMayor> mayor, List<SaldoCuenta> comprobacion,
                                    Map<String, Object> resultados, Map<String, Object> balance, IvaPorTarifa iva,
-                                   List<Control> controles) {
+                                   List<Control> controles, ResumenD105 d105) {
+
+    /** Constructor sin la hoja D-105 (rangos que no terminan un trimestre con declaración). */
+    public PaqueteContableDatos(LocalDate desde, LocalDate hasta, long cantidadAsientos, List<FilaDiario> diario,
+                                List<CuentaMayor> mayor, List<SaldoCuenta> comprobacion, Map<String, Object> resultados,
+                                Map<String, Object> balance, IvaPorTarifa iva, List<Control> controles) {
+        this(desde, hasta, cantidadAsientos, diario, mayor, comprobacion, resultados, balance, iva, controles, null);
+    }
+
+    /**
+     * Resumen de la declaración D-105 vigente del trimestre (T-073). Los montos son los declarados; los asientos, sus números.
+     * {@code totalAPagar} puede ser negativo (a favor). Los campos de presentación y pago son null mientras no ocurran.
+     */
+    public record ResumenD105(int anio, int trimestre, String tipo, String estado, BigDecimal cuotaIva, BigDecimal renta,
+                              BigDecimal cuotaTotal, BigDecimal totalAPagar, String numeroTribu, LocalDate fechaPresentacion,
+                              LocalDate fechaPago, String asientoCuota, String asientoPago) {
+    }
 
     public record FilaDiario(LocalDate fecha, String numero, String tipo, String concepto, String cuentaCodigo,
                              String cuentaNombre, BigDecimal debe, BigDecimal haber) {
@@ -77,6 +93,11 @@ public record PaqueteContableDatos(LocalDate desde, LocalDate hasta, long cantid
 
     public PaqueteContableDatos conControles(List<Control> nuevos) {
         return new PaqueteContableDatos(desde, hasta, cantidadAsientos, diario, mayor, comprobacion, resultados,
-            balance, iva, nuevos);
+            balance, iva, nuevos, d105);
+    }
+
+    public PaqueteContableDatos conD105(ResumenD105 resumen) {
+        return new PaqueteContableDatos(desde, hasta, cantidadAsientos, diario, mayor, comprobacion, resultados,
+            balance, iva, controles, resumen);
     }
 }

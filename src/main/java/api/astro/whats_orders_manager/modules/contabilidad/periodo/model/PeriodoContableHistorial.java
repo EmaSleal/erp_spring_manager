@@ -36,7 +36,7 @@ public class PeriodoContableHistorial {
     private PeriodoContable periodo;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 12, updatable = false)
+    @Column(nullable = false, length = 20, updatable = false)
     private AccionPeriodoContable accion;
 
     @Column(name = "usuario_id", updatable = false)

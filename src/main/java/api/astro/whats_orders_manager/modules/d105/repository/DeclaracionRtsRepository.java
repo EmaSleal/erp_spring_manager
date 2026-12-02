@@ -24,6 +24,13 @@ public interface DeclaracionRtsRepository extends JpaRepository<DeclaracionRts, 
     boolean existsByAnioAndTrimestreAndTipoAndEstadoNot(int anio, int trimestre, TipoDeclaracionRts tipo,
                                                          EstadoDeclaracionRts estado);
 
+    /** Si hay una declaración del tipo y con alguno de los estados indicados (T-073: el bloqueo del cierre). */
+    boolean existsByAnioAndTrimestreAndTipoAndEstadoIn(int anio, int trimestre, TipoDeclaracionRts tipo,
+                                                       Collection<EstadoDeclaracionRts> estados);
+
+    /** Declaraciones en alguno de los estados (T-073: P-145 revisa las presentadas o pagadas). */
+    List<DeclaracionRts> findByEstadoIn(Collection<EstadoDeclaracionRts> estados);
+
     /** Fila bloqueada para escritura: dos acciones sobre la misma declaración se serializan. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DeclaracionRts d WHERE d.id = :id")

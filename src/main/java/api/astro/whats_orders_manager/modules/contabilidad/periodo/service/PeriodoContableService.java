@@ -16,6 +16,7 @@ import api.astro.whats_orders_manager.modules.contabilidad.periodo.model.Periodo
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.model.PeriodoContableHistorial;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.prevalidacion.PrevalidacionBalanceCuadrado;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.prevalidacion.PrevalidacionCierre;
+import api.astro.whats_orders_manager.modules.contabilidad.periodo.prevalidacion.PrevalidacionOmitible;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.repository.PeriodoContableFotoRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.repository.PeriodoContableHistorialRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.repository.PeriodoContableRepository;
@@ -53,6 +54,7 @@ public class PeriodoContableService {
     public static final int MOTIVO_MIN = 10;
     public static final int MOTIVO_MAX = 300;
     public static final String MOTIVO_CIERRE_DEFECTO = "Cierre mensual";
+    public static final String MSG_EXCEPCION_NO_APLICA = "La excepción solo aplica cuando el D-105 bloquea el cierre";
 
     private final PeriodoContableRepository periodoRepository;
     private final PeriodoContableFotoRepository fotoRepository;
@@ -156,7 +158,8 @@ public class PeriodoContableService {
     public PrevalidacionCierreDTO prevalidarCierre(int anio, int mes) {
         YearMonth ym = validarYearMonth(anio, mes);
         LocalDate hoy = LocalDate.now(clock);
-        List<String> bloqueantes = evaluarPrevalidaciones(ym, hoy);
+        List<String> bloqueantes = evaluarPrevalidaciones(ym, hoy, false);
+        boolean bloqueoD105 = !evaluarOmitibles(ym, hoy).isEmpty();
         if (periodoRepository.existsByAnioAndMesAndEstado(anio, mes, EstadoPeriodoContable.CERRADO)) {
             bloqueantes.add("El periodo " + PeriodoContableCerradoException.formatearPeriodo(ym) + " ya está cerrado");
         }
@@ -165,7 +168,8 @@ public class PeriodoContableService {
         TotalesMes totales = calcularTotalesContabilizados(ym);
         return new PrevalidacionCierreDTO(
             anio, mes, PeriodoContableCerradoException.formatearPeriodo(ym),
-            bloqueantes.isEmpty(), List.copyOf(bloqueantes), contabilizados, totales.debe(), totales.haber()
+            bloqueantes.isEmpty(), List.copyOf(bloqueantes), contabilizados, totales.debe(), totales.haber(),
+            bloqueoD105, false
         );
     }
 
@@ -175,6 +179,17 @@ public class PeriodoContableService {
      */
     @Transactional
     public PeriodoContable cerrarPeriodo(int anio, int mes, Integer usuarioId, String usuarioNombre) {
+        return cerrarPeriodo(anio, mes, usuarioId, usuarioNombre, false, null);
+    }
+
+    /**
+     * Cierra un período; con {@code sinD105} omite solo las prevalidaciones {@link PrevalidacionOmitible} (el D-105 del
+     * trimestre) y exige un motivo de 10 a 300 caracteres que queda en el historial como {@code CIERRE_SIN_D105}. La
+     * excepción solo se acepta si el D-105 bloquea el cierre (T-073, ADR-087 §5). El permiso lo verifica el controlador.
+     */
+    @Transactional
+    public PeriodoContable cerrarPeriodo(int anio, int mes, Integer usuarioId, String usuarioNombre, boolean sinD105,
+                                         String motivoSinD105) {
         YearMonth ym = validarYearMonth(anio, mes);
         LocalDate hoy = LocalDate.now(clock);
         LocalDateTime ahora = LocalDateTime.now(clock);
@@ -185,7 +200,14 @@ public class PeriodoContableService {
                 "El periodo " + PeriodoContableCerradoException.formatearPeriodo(ym) + " ya está cerrado");
         }
 
-        List<String> bloqueantes = evaluarPrevalidaciones(ym, hoy);
+        String motivoExcepcion = null;
+        if (sinD105) {
+            motivoExcepcion = validarMotivoExcepcion(motivoSinD105);
+            if (evaluarOmitibles(ym, hoy).isEmpty()) {
+                throw new IllegalArgumentException(MSG_EXCEPCION_NO_APLICA);
+            }
+        }
+        List<String> bloqueantes = evaluarPrevalidaciones(ym, hoy, sinD105);
         if (!bloqueantes.isEmpty()) {
             throw new PeriodoContableOperacionException(bloqueantes);
         }
@@ -248,18 +270,24 @@ public class PeriodoContableService {
         String actor = normalizarUsuario(usuarioNombre);
         historialRepository.save(PeriodoContableHistorial.builder()
             .periodo(periodo)
-            .accion(AccionPeriodoContable.CIERRE)
+            .accion(sinD105 ? AccionPeriodoContable.CIERRE_SIN_D105 : AccionPeriodoContable.CIERRE)
             .usuarioId(usuarioId)
             .usuarioNombre(actor)
             .fechaHora(ahora)
-            .motivo(MOTIVO_CIERRE_DEFECTO)
+            .motivo(sinD105 ? motivoExcepcion : MOTIVO_CIERRE_DEFECTO)
             .totalDebe(totalDebe)
             .totalHaber(totalHaber)
             .cantidadAsientos((int) contabilizados)
             .build());
 
-        registrarActividad(usuarioId, "CIERRE_PERIODO_CONTABLE",
-            "Cierre del periodo " + PeriodoContableCerradoException.formatearPeriodo(ym), periodo.getId());
+        if (sinD105) {
+            registrarActividad(usuarioId, "CIERRE_PERIODO_SIN_D105",
+                "Cierre del periodo " + PeriodoContableCerradoException.formatearPeriodo(ym) + " sin D-105: " + motivoExcepcion,
+                periodo.getId());
+        } else {
+            registrarActividad(usuarioId, "CIERRE_PERIODO_CONTABLE",
+                "Cierre del periodo " + PeriodoContableCerradoException.formatearPeriodo(ym), periodo.getId());
+        }
         log.info("Período {} cerrado por {} (asientos={}, debe={}, haber={})",
             PeriodoContableCerradoException.formatearPeriodo(ym), actor, contabilizados, totalDebe, totalHaber);
         return periodo;
@@ -347,12 +375,36 @@ public class PeriodoContableService {
             .toList();
     }
 
-    private List<String> evaluarPrevalidaciones(YearMonth ym, LocalDate hoy) {
+    private List<String> evaluarPrevalidaciones(YearMonth ym, LocalDate hoy, boolean omitirOmitibles) {
         List<String> bloqueantes = new ArrayList<>();
         for (PrevalidacionCierre regla : prevalidaciones) {
+            if (omitirOmitibles && regla instanceof PrevalidacionOmitible) {
+                continue;
+            }
             regla.validar(ym, hoy).ifPresent(bloqueantes::add);
         }
         return bloqueantes;
+    }
+
+    /** Bloqueos de las prevalidaciones que la excepción «cerrar sin D-105» puede omitir. */
+    private List<String> evaluarOmitibles(YearMonth ym, LocalDate hoy) {
+        List<String> bloqueantes = new ArrayList<>();
+        for (PrevalidacionCierre regla : prevalidaciones) {
+            if (regla instanceof PrevalidacionOmitible) {
+                regla.validar(ym, hoy).ifPresent(bloqueantes::add);
+            }
+        }
+        return bloqueantes;
+    }
+
+    private static String validarMotivoExcepcion(String motivo) {
+        String limpio = motivo != null ? motivo.trim() : "";
+        if (limpio.length() < MOTIVO_MIN || limpio.length() > MOTIVO_MAX) {
+            throw new IllegalArgumentException(
+                "El motivo para cerrar sin D-105 es obligatorio y debe tener entre " + MOTIVO_MIN + " y "
+                    + MOTIVO_MAX + " caracteres");
+        }
+        return limpio;
     }
 
     private boolean tieneCierreAnualVigente(int anio) {

@@ -42,4 +42,15 @@ class PermisosD105Test {
         assertThat(MatrizPermisos.getPermisos("GERENTE")).doesNotContain(p);
         assertThat(MatrizPermisos.getPermisos("VENDEDOR")).doesNotContain(p);
     }
+
+    @Test
+    @DisplayName("T-073: CONTABILIDAD_PERIODO_CERRAR_SIN_D105 es crítico, de Contabilidad, y solo ADMIN lo tiene")
+    void cerrarSinD105() {
+        Permiso p = Permiso.valueOf("CONTABILIDAD_PERIODO_CERRAR_SIN_D105");
+        assertThat(p.getCategoria()).isEqualTo("Contabilidad");
+        assertThat(p.esCritico()).isTrue();
+        assertThat(MatrizPermisos.getPermisos("ADMIN")).contains(p);
+        assertThat(MatrizPermisos.getPermisos("GERENTE")).doesNotContain(p);
+        assertThat(MatrizPermisos.getPermisos("VENDEDOR")).doesNotContain(p);
+    }
 }
