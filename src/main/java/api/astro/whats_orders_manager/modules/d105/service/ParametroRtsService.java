@@ -5,6 +5,7 @@ import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRtsCategoria;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRtsCuenta;
+import api.astro.whats_orders_manager.modules.d105.model.RedondeoRts;
 import api.astro.whats_orders_manager.modules.d105.repository.ParametroRtsRepository;
 import api.astro.whats_orders_manager.modules.seguridad.model.Usuario;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
@@ -43,6 +44,7 @@ public class ParametroRtsService {
         "Ya existe un tramo de parámetros con esa fecha de inicio; un tramo rige hasta que empieza el siguiente, no se aceptan solapes";
     public static final String MSG_FACTOR_RENTA = "Indique el factor de la renta (cero o mayor)";
     public static final String MSG_BASE_CON_IVA = "Indique si la base incluye el IVA (no hay valor por defecto)";
+    public static final String MSG_REDONDEO = "Indique la regla de redondeo: COLONES o CENTIMOS (no hay valor por defecto)";
     public static final String MSG_CUENTAS = "Indique al menos una cuenta de compra";
     public static final String MSG_NOTA = "La nota no puede exceder 500 caracteres";
     public static final String MSG_PASADO_EDITAR = "Un tramo que ya empezó no se edita ni se borra; se corrige con uno nuevo";
@@ -115,7 +117,7 @@ public class ParametroRtsService {
             throw new IllegalStateException(MSG_FECHA_REPETIDA);
         }
         ParametroRts tramo = ParametroRts.builder().vigenteDesde(v.desde()).factorRenta(v.factorRenta())
-            .baseConIva(v.baseConIva()).nota(v.nota()).usuarioId(idDe(usuario)).fechaRegistro(LocalDateTime.now(clock)).build();
+            .baseConIva(v.baseConIva()).redondeo(v.redondeo()).nota(v.nota()).usuarioId(idDe(usuario)).fechaRegistro(LocalDateTime.now(clock)).build();
         llenarHijos(tramo, v);
         ParametroRts guardado = repository.saveAndFlush(tramo);
         auditar(usuario, "PARAMETRO_RTS_CREADO", "Parámetros del D-105 desde " + v.desde() + " registrados", guardado);
@@ -144,6 +146,7 @@ public class ParametroRtsService {
         existente.setVigenteDesde(v.desde());
         existente.setFactorRenta(v.factorRenta());
         existente.setBaseConIva(v.baseConIva());
+        existente.setRedondeo(v.redondeo());
         existente.setNota(v.nota());
         existente.setUsuarioId(idDe(usuario));
         existente.getCategorias().clear();
@@ -174,8 +177,8 @@ public class ParametroRtsService {
 
     // ── Reglas ───────────────────────────────────────────────────────────────
 
-    private record Validado(LocalDate desde, BigDecimal factorRenta, boolean baseConIva, String nota, Set<String> cuentas,
-                            Map<CategoriaD105, BigDecimal> factores) {
+    private record Validado(LocalDate desde, BigDecimal factorRenta, boolean baseConIva, RedondeoRts redondeo, String nota,
+                            Set<String> cuentas, Map<CategoriaD105, BigDecimal> factores) {
     }
 
     private Validado validar(ParametroRtsDTO dto) {
@@ -188,6 +191,9 @@ public class ParametroRtsService {
         exigirPrecisionDeColumna(dto.getFactorRenta(), "El factor de renta");
         if (dto.getBaseConIva() == null) {
             throw new IllegalArgumentException(MSG_BASE_CON_IVA);
+        }
+        if (dto.getRedondeo() == null) {
+            throw new IllegalArgumentException(MSG_REDONDEO);
         }
         Set<String> cuentas = new LinkedHashSet<>();
         if (dto.getCuentas() != null) {
@@ -232,8 +238,8 @@ public class ParametroRtsService {
         if (nota.length() > LARGO_NOTA) {
             throw new IllegalArgumentException(MSG_NOTA);
         }
-        return new Validado(dto.getVigenteDesde(), dto.getFactorRenta(), dto.getBaseConIva(), nota.isEmpty() ? null : nota,
-            cuentas, factores);
+        return new Validado(dto.getVigenteDesde(), dto.getFactorRenta(), dto.getBaseConIva(), dto.getRedondeo(),
+            nota.isEmpty() ? null : nota, cuentas, factores);
     }
 
     /** Las columnas son DECIMAL(10,6): más de 6 decimales o un valor de 10000 o más no caben y no se redondean en silencio. */

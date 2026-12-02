@@ -156,7 +156,8 @@ class AsientoRevertirManualTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = TipoAsiento.class, names = "AUTOMATICO_.*", mode = EnumSource.Mode.MATCH_ALL)
+    // T-072: AUTOMATICO_IMPUESTO tiene su propio mensaje (revertir desde la declaración D-105), probado en DeclaracionRtsServiceJpaTest
+    @EnumSource(value = TipoAsiento.class, names = "AUTOMATICO_(?!IMPUESTO$).*", mode = EnumSource.Mode.MATCH_ALL)
     @DisplayName("AUTOMATICO_* sin documento: rechazo por inconsistencia")
     void automaticoSinDocumento_rechazo(TipoAsiento tipo) {
         contabilizado(10L, tipo);

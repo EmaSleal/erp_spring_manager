@@ -23,7 +23,7 @@
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                     <h1 class="h3 mb-1"><i class="fas fa-file-invoice-dollar text-module-contabilidad"></i> D-105 · Registro de compras</h1>
-                    <p class="text-muted mb-0">Cuota del régimen de tributación simplificada calculada desde las cuentas por pagar. Solo lectura: no declara ni genera asientos.</p>
+                    <p class="text-muted mb-0">Cuota del régimen de tributación simplificada calculada desde las cuentas por pagar. La declaración y sus asientos se gestionan en el panel «Declaración» (modo trimestral).</p>
                 </div>
                 <div class="export-buttons" th:if="${resultado != null}">
                     <a class="btn btn-outline-secondary" id="lnkD105Excel" th:href="@{'/contabilidad/d105/exportar/excel?' + ${periodo.query()}}"><i class="fas fa-file-excel"></i> Excel</a>
@@ -76,6 +76,30 @@
                    sec:authorize="@permisoService.tienePermisoPorCodigo(#authentication.name, 'REGIMEN_PARAMETROS_RTS_GESTIONAR')">
                     <i class="fas fa-sliders-h me-1"></i>Cargar los parámetros del D-105
                 </a>
+            </div>
+
+            <!-- T-072: panel Declaración (solo modo trimestral) -->
+            <div class="card border-0 shadow-sm mb-4" id="d105Declaracion" th:if="${!periodo.mensual()}"
+                 th:attr="data-anio=${periodo.anio()},data-trimestre=${periodo.trimestre()}">
+                <div class="card-header bg-white"><h2 class="h5 mb-0"><i class="fas fa-stamp me-1"></i> Declaración</h2></div>
+                <div class="card-body">
+                    <div class="alert alert-danger d-none" role="alert" id="d105DeclError"></div>
+                    <div id="d105DeclCuerpo"><span class="text-muted">Cargando…</span></div>
+                </div>
+            </div>
+            <div class="modal fade" id="d105DeclModal" tabindex="-1" aria-hidden="true" th:if="${!periodo.mensual()}">
+                <div class="modal-dialog"><div class="modal-content">
+                    <div class="modal-header"><h5 class="modal-title" id="d105DeclModalTitulo">Declaración</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+                    <div class="modal-body">
+                        <div id="d105DeclCampos"></div>
+                        <div class="alert alert-danger mt-3 mb-0 d-none" role="alert" id="d105DeclModalError"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-primary" id="d105DeclConfirmar">Confirmar</button>
+                    </div>
+                </div></div>
             </div>
 
             <th:block th:if="${resultado != null}">
@@ -148,7 +172,7 @@
                         <div class="alert alert-danger mt-3 mb-0" role="alert" id="d105Incompleto" th:if="${resultado.estado().name() == 'INCOMPLETO'}">
                             <strong>INCOMPLETO: no se muestra la cuota.</strong>
                             Hay líneas sin tarifa, con tarifa sin categoría o en moneda extranjera sin tipo de cambio; los subtotales de arriba
-                            son parciales. Corrija esas líneas para ver la renta, la cuota total y la cuota redondeada.
+                            son parciales. Corrija esas líneas para ver la renta, la cuota total y la cuota a declarar.
                         </div>
                         <dl class="row mt-3 mb-0" id="d105Totales" th:if="${resultado.estado().name() == 'COMPLETO'}">
                             <dt class="col-sm-4">Total computable</dt>
@@ -159,8 +183,8 @@
                             <dd class="col-sm-8 text-end" id="d105Renta" th:text="${#numbers.formatDecimal(resultado.renta(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
                             <dt class="col-sm-4">Cuota total</dt>
                             <dd class="col-sm-8 text-end" id="d105CuotaTotal" th:text="${#numbers.formatDecimal(resultado.cuotaTotal(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
-                            <dt class="col-sm-4 fs-5">Cuota total redondeada</dt>
-                            <dd class="col-sm-8 text-end fs-5 fw-bold" id="d105CuotaRedondeada" th:text="${#numbers.formatDecimal(resultado.cuotaRedondeada(), 1, 'DEFAULT', 0, 'DEFAULT')}">0</dd>
+                            <dt class="col-sm-4 fs-5">Cuota a declarar</dt>
+                            <dd class="col-sm-8 text-end fs-5 fw-bold" id="d105CuotaRedondeada" th:text="${#numbers.formatDecimal(resultado.cuotaRedondeada(), 1, 'DEFAULT', 2, 'DEFAULT')}">0.00</dd>
                         </dl>
                     </div>
                 </div>
@@ -307,5 +331,6 @@
 
     <div th:replace="~{shared/layout :: scripts}"></div>
     <script th:src="@{/modules/contabilidad/js/d105.js}"></script>
+    <script th:src="@{/modules/contabilidad/js/d105-declaracion.js}"></script>
 </body>
 </html>

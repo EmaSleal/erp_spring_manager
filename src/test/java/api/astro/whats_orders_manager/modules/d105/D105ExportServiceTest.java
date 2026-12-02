@@ -177,7 +177,7 @@ class D105ExportServiceTest {
         D105Resultado.Linea peligrosa = new D105Resultado.Linea(l.fechaComprobante(), l.cxpId(), l.cxpNumero(), l.proveedorCedula(),
             "=HYPERLINK(\"x\")", l.regimenProveedor(), l.numeroComprobante(), l.claveComprobante(), l.cuentaCodigo(), l.cuentaNombre(),
             l.codigoTarifa(), l.moneda(), l.tipoCambio(), l.base(), l.iva(), l.baseCrc(), l.ivaCrc(), l.totalCrc(),
-            l.montoComputableCrc(), l.categoria(), true, null);
+            l.montoComputableCrc(), l.categoria(), true, null, l.lineaId());
         D105Resultado r = new D105Resultado(ok.desde(), ok.hasta(), ok.tramo(), ok.intervalosSimplificado(), ok.intervalosExcluidos(),
             0, false, ok.estado(), List.of(peligrosa), ok.resumen(), ok.totalComputable(), ok.cuotaIva(), ok.renta(), ok.cuotaTotal(),
             ok.cuotaRedondeada(), ok.avisos(), 0);

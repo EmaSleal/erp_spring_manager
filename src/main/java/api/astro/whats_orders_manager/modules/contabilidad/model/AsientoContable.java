@@ -271,6 +271,9 @@ public class AsientoContable {
         if (cierreAnualId != null) {
             return "Este asiento pertenece a un cierre anual; revierta el cierre anual desde Períodos y cierre";
         }
+        if (tipo == TipoAsiento.AUTOMATICO_IMPUESTO) {
+            return "Asiento de la declaración D-105: revierta o rectifique desde Contabilidad › D-105";
+        }
         String[] documento = documentoOrigen();
         if (documento != null) {
             String destino = documento[0].startsWith("el ") ? "al " + documento[0].substring(3) : "a " + documento[0];

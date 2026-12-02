@@ -153,4 +153,31 @@ class ArquitecturaRegimenTest {
         assertThat(permitido(Path.of("src/main/java/api/astro/whats_orders_manager/modules/facturacion/service/FacturaService.java"))).isFalse();
         assertThat(permitido(Path.of("src/main/java/api/astro/whats_orders_manager/modules/configuracion/model/ConfiguracionEmpresa.java"))).isFalse();
     }
+
+    /**
+     * T-072 (criterio 1): la declaración D-105 decide qué días son SIMPLIFICADO con la política y nunca consulta el régimen
+     * directamente. El paquete modules/d105 no puede mencionar el servicio ni el repositorio del régimen, y el servicio de la
+     * declaración sí debe usar una clase de modules/politicas.
+     */
+    @Test
+    @DisplayName("T-072: el servicio de la declaración D-105 usa la política de régimen y no llama a RegimenTributarioService")
+    void declaracionUsaLaPolitica() throws IOException {
+        Path d105 = FUENTES.resolve("api/astro/whats_orders_manager/modules/d105");
+        List<String> infracciones = new ArrayList<>();
+        try (Stream<Path> archivos = Files.walk(d105)) {
+            for (Path p : archivos.filter(f -> f.toString().endsWith(".java")).toList()) {
+                for (String uso : usosProhibidos(Files.readString(p, StandardCharsets.UTF_8))) {
+                    infracciones.add(p + ": " + uso);
+                }
+            }
+        }
+        assertThat(infracciones).as("modules/d105 obtiene el régimen solo a través de una política").isEmpty();
+
+        String servicio = soloCodigo(Files.readString(d105.resolve("service/DeclaracionRtsService.java"), StandardCharsets.UTF_8));
+        assertThat(servicio).doesNotContain("RegimenTributarioService").doesNotContain("getRegimenFiscal");
+        assertThat(servicio).contains("import api.astro.whats_orders_manager.modules.politicas.PoliticaRegimenReporte;")
+                .contains("politica.intervalosSimplificado(");
+        // el paquete d105 no está en la lista permitida: la regla general de soloLugaresPermitidos lo cubre
+        assertThat(permitido(d105.resolve("service/DeclaracionRtsService.java"))).isFalse();
+    }
 }

@@ -52,6 +52,7 @@ public enum Permiso {
     REPORTE_EXPORTAR_EXCEL("Exportar Excel", "Exportar reportes a Excel"),
     REPORTE_EXPORTAR_CSV("Exportar CSV", "Exportar reportes a CSV"),
     REPORTE_D105_VER("Ver el D-105", "Ver el cálculo trimestral y la vista previa mensual del D-105 del régimen simplificado"),
+    D105_DECLARAR("Declarar el D-105", "Calcular y contabilizar, recalcular, anular, presentar, pagar y rectificar la declaración D-105 del régimen simplificado"),
     
     // ==================== CONFIGURACIÓN ====================
     
@@ -203,6 +204,7 @@ public enum Permiso {
         if (name.startsWith("ORDEN_COMPRA_")) return "Órdenes de Compra";
         if (name.startsWith("CUENTA_PAGAR_")) return "Cuentas por Pagar";
         if (name.startsWith("PRORRATA_")) return "Contabilidad";
+        if (name.startsWith("D105_")) return "Contabilidad";
         if (name.startsWith("REPORTE_")) return "Reportes";
         if (name.startsWith("CONFIG_")) return "Configuración";
         if (name.startsWith("REGIMEN_")) return "Configuración";

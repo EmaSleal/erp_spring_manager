@@ -394,8 +394,8 @@ class CompraGastosIT {
     @DisplayName("descartar exige motivo; descartado no se confirma; el conteo del D-105 y la página /contabilidad/d105 muestran los PENDIENTES")
     void descartarYConteoD105() throws Exception {
         jdbc.update("DELETE FROM parametro_rts");
-        jdbc.update("INSERT INTO parametro_rts (vigente_desde, factor_renta, base_con_iva, nota, fecha_registro) "
-            + "VALUES ('2000-01-01', 0.000000, 0, 'T-071 IT', NOW())");
+        jdbc.update("INSERT INTO parametro_rts (vigente_desde, factor_renta, base_con_iva, redondeo, nota, fecha_registro) "
+            + "VALUES ('2000-01-01', 0.000000, 0, 'COLONES', 'T-071 IT', NOW())");
         jdbc.update("INSERT INTO parametro_rts_categoria (parametro_rts_id, categoria, factor) "
             + "SELECT id, c.cat, 0.000000 FROM parametro_rts, (SELECT 'CAT_13' cat UNION SELECT 'CAT_2' UNION SELECT 'CAT_1' "
             + "UNION SELECT 'CAT_4' UNION SELECT 'EXENTAS' UNION SELECT 'PROVEEDOR_RTS') c");

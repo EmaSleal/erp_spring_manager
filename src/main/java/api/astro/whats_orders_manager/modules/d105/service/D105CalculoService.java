@@ -33,7 +33,13 @@ import java.util.Map;
  * las exportaciones. Solo lee: líneas de CxP no anuladas con fecha de comprobante en el rango, en los días SIMPLIFICADO
  * (decide {@link PoliticaRegimenReporte}), bajo las cuentas de compra del tramo vigente en {@code hasta}.
  *
- * Sin tramo de parámetros en {@code hasta} lanza {@link ParametrosRtsNoDefinidosException} y no calcula. Una línea sin tarifa,
+ * Redondeo (T-072, ADR-087): la cuota de cada categoría se conserva con precisión completa (sin redondear); la cuota IVA es el
+ * redondeo de la suma de categorías y la renta el redondeo de {@code factorRenta × computable}, una sola vez por impuesto según
+ * el parámetro {@code redondeo} del tramo; {@code cuotaTotal = cuotaIva + renta} (ya redondeadas) y {@code cuotaRedondeada}
+ * es igual a {@code cuotaTotal}. Los montos por línea en CRC siguen a 2 decimales (son montos de comprobante).
+ *
+ * Sin tramo de parámetros en {@code hasta} lanza {@link ParametrosRtsNoDefinidosException} y no calcula; si el tramo no tiene
+ * la regla de redondeo, {@link RedondeoRtsNoDefinidoException}. Una línea sin tarifa,
  * con tarifa sin categoría o en moneda extranjera sin tipo de cambio se excluye con motivo y deja el resultado INCOMPLETO.
  */
 @Service
@@ -46,6 +52,9 @@ public class D105CalculoService {
     public static final String RECORDATORIO =
         "El cálculo no incluye compras hechas fuera del ERP (P-133) ni devoluciones a proveedores (P-135)";
 
+    /** Escala mínima de la cuota por categoría: ensanchar no redondea (computable de 2 decimales × factor de 6). */
+    static final int ESCALA_CUOTA_CATEGORIA = 6;
+
     private final ParametroRtsService parametros;
     private final D105LineaRepository lineas;
     private final PoliticaRegimenReporte politica;
@@ -57,6 +66,9 @@ public class D105CalculoService {
             throw new IllegalArgumentException("Indique un rango de fechas válido (desde no puede ser posterior a hasta)");
         }
         ParametroRts tramo = parametros.vigenteEn(hasta);
+        if (tramo.getRedondeo() == null) {
+            throw new RedondeoRtsNoDefinidoException(hasta, tramo.getVigenteDesde());
+        }
         boolean tramoCambia = parametros.empiezaTramoEn(desde, hasta);
         Intervalos intervalos = politica.intervalosSimplificado(desde, hasta);
         List<String> raices = tramo.codigosCuentas();
@@ -101,7 +113,7 @@ public class D105CalculoService {
                 c.getRegimenProveedor() == null ? null : c.getRegimenProveedor().name(), c.getNumeroComprobanteProveedor(),
                 c.getClaveComprobante(), l.getCuentaContable().getCodigo(), l.getCuentaContable().getNombre(),
                 l.getCodigoTarifa(), c.getMoneda() == null ? MonedaFE.CRC : c.getMoneda(), c.getTipoCambio(), l.getBase(),
-                l.getIva(), baseCrc, ivaCrc, totalCrc, computable, categoria, motivo == null, motivo));
+                l.getIva(), baseCrc, ivaCrc, totalCrc, computable, categoria, motivo == null, motivo, l.getId()));
         }
 
         boolean incompleto = sinTarifa + tarifaSinCategoria + sinTipoCambio > 0;
@@ -114,9 +126,10 @@ public class D105CalculoService {
         if (!incompleto) {
             totalComputable = resumen.stream().map(ResumenCategoria::montoComputable).reduce(BigDecimal.ZERO, BigDecimal::add);
             cuotaIva = resumen.stream().map(ResumenCategoria::cuota).reduce(BigDecimal.ZERO, BigDecimal::add);
-            renta = tramo.getFactorRenta().multiply(totalComputable).setScale(2, RoundingMode.HALF_UP);
+            cuotaIva = tramo.getRedondeo().redondear(cuotaIva);
+            renta = tramo.getRedondeo().redondear(tramo.getFactorRenta().multiply(totalComputable));
             cuotaTotal = cuotaIva.add(renta);
-            cuotaRedondeada = cuotaTotal.setScale(0, RoundingMode.HALF_UP);
+            cuotaRedondeada = cuotaTotal;
         }
 
         long pendientes = borradores.contarSinConfirmar(desde, hasta);
@@ -174,8 +187,9 @@ public class D105CalculoService {
         for (CategoriaD105 c : CategoriaD105.ordenadas()) {
             BigDecimal[] s = sumas.get(c);
             BigDecimal factor = tramo.factorDe(c);
+            BigDecimal cuota = s[2].multiply(factor);
             res.add(new ResumenCategoria(c, cantidades.get(c)[0], s[0], s[1], s[2], factor,
-                s[2].multiply(factor).setScale(2, RoundingMode.HALF_UP)));
+                cuota.scale() < ESCALA_CUOTA_CATEGORIA ? cuota.setScale(ESCALA_CUOTA_CATEGORIA) : cuota));
         }
         return List.copyOf(res);
     }

@@ -8,12 +8,12 @@
 <div th:fragment="parametrosRtsTab">
     <div class="mb-4">
         <h5 class="mb-1"><i class="fas fa-sliders-h text-primary me-2"></i>Parámetros del D-105</h5>
-        <p class="text-muted small mb-0">Factores por categoría, factor de renta, base y cuentas de compra, por vigencia. No hay valores por defecto: sin un tramo vigente el D-105 no se calcula.</p>
+        <p class="text-muted small mb-0">Factores por categoría, factor de renta, base, regla de redondeo y cuentas de compra, por vigencia. No hay valores por defecto: sin un tramo vigente el D-105 no se calcula.</p>
     </div>
 
     <div class="alert alert-info" role="note">
         <i class="fas fa-info-circle me-1"></i>
-        Un tramo que ya empezó no se edita ni se borra: se corrige con uno nuevo. No se aceptan dos tramos con el mismo inicio ni un tramo al que le falte el factor de alguna categoría.
+        Un tramo que ya empezó no se edita ni se borra: se corrige con uno nuevo. La regla de redondeo (a colones o a céntimos) se aplica una sola vez por impuesto en el total del D-105 y no tiene valor por defecto: un tramo sin ella no permite calcular. No se aceptan dos tramos con el mismo inicio ni un tramo al que le falte el factor de alguna categoría.
         El factor de exentas, 4 % o proveedor del régimen simplificado no puede ser igual al del 13 % sin una confirmación explícita, que queda en la nota.
     </div>
 
@@ -34,6 +34,14 @@
                                     <option value="">Seleccione…</option>
                                     <option value="true">Con IVA incluido</option>
                                     <option value="false">Sin IVA</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="rtsRedondeo" class="form-label">Redondeo <span class="text-danger">*</span></label>
+                                <select id="rtsRedondeo" class="form-select" required>
+                                    <option value="">Seleccione…</option>
+                                    <option value="COLONES">A colones enteros</option>
+                                    <option value="CENTIMOS">A céntimos (2 decimales)</option>
                                 </select>
                             </div>
                             <div class="col-md-6">
@@ -81,7 +89,7 @@
                                th:attr="data-puede-gestionar=${#authorization.expression('@permisoService.tienePermisoPorCodigo(#authentication.name, ''REGIMEN_PARAMETROS_RTS_GESTIONAR'')')}">
                             <thead>
                                 <tr>
-                                    <th>Desde</th><th>Estado</th><th>Base</th><th>Renta</th><th>Factores</th><th>Cuentas</th><th>Nota</th>
+                                    <th>Desde</th><th>Estado</th><th>Base</th><th>Redondeo</th><th>Renta</th><th>Factores</th><th>Cuentas</th><th>Nota</th>
                                     <th class="text-center">Acciones</th>
                                 </tr>
                             </thead>
