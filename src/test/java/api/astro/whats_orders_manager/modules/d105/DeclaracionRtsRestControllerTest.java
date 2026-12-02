@@ -151,7 +151,7 @@ class DeclaracionRtsRestControllerTest {
     void accionesFelices() throws Exception {
         permiso("contador", "REPORTE_D105_VER", "D105_DECLARAR");
         DeclaracionRtsDTO dto = new DeclaracionRtsDTO(5L, "ORIGINAL", null, "CALCULADA", "1000.00", "20.00", "10.00", "30.00", null,
-            null, null, null, null, null, 10L, null, null, "COLONES", null);
+            null, "30.00", null, null, null, null, 10L, null, null, "COLONES", null);
         when(servicio.calcular(eq(2027), eq(1), any())).thenReturn(dto);
         when(servicio.recalcular(eq(5L), eq("Motivo de prueba"), any())).thenReturn(dto);
         when(servicio.anular(eq(5L), eq("Motivo de prueba"), any())).thenReturn(dto);

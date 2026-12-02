@@ -95,13 +95,30 @@
             { etiqueta: 'Diferencia renta', valor: dto.diferenciaRenta }];
     }
 
-    /** Saldo a favor (créditos a favor del contribuyente) como filas; [] si no hay o ambos son cero. */
-    function filasSaldoAFavor(saldo) {
-        if (!saldo) return [];
-        return [['IVA', saldo.iva], ['Renta', saldo.renta]].filter(([, v]) => {
-            const c = aCentimos(v);
-            return c !== null && c > 0;
-        }).map(([etiqueta, valor]) => ({ etiqueta, valor }));
+    /**
+     * Saldo a favor del trimestre: el neto (positivo) va en primer plano; iva y renta (con signo: positivo = saldo
+     * deudor, negativo = aún por pagar) quedan como detalle secundario. null si no hay neto positivo.
+     */
+    function bloqueSaldoAFavor(saldo) {
+        if (!saldo) return null;
+        const c = aCentimos(saldo.neto);
+        if (c === null || c <= 0) return null;
+        return { neto: saldo.neto, detalle: [{ etiqueta: 'IVA', valor: saldo.iva }, { etiqueta: 'Renta', valor: saldo.renta }]
+            .filter(d => aCentimos(d.valor) !== null) };
+    }
+
+    /**
+     * «Total a pagar» de una declaración = totalAPagar (el neto que se paga). Si es ≤ 0 se muestra como saldo a favor
+     * por el neto y no hay nada que pagar. null si el DTO no trae el dato.
+     */
+    function totalAPagar(dto) {
+        if (!dto) return null;
+        const c = aCentimos(dto.totalAPagar);
+        if (c === null) return null;
+        if (c > 0) return { etiqueta: 'Total a pagar', valor: dto.totalAPagar, saldoAFavor: false };
+        const ent = Math.floor(Math.abs(c) / 100);
+        const dec = String(Math.abs(c) % 100).padStart(2, '0');
+        return { etiqueta: 'Saldo a favor de la declaración', valor: ent + '.' + dec, saldoAFavor: true };
     }
 
     /** Ruta del detalle del asiento; null si no hay id. */
@@ -139,6 +156,7 @@
 
     /** Mensaje de un cuerpo de error del servidor ({error, message}) o uno genérico. */
     function mensajeError(cuerpo, estado) {
+        if (estado === 401 || (cuerpo && cuerpo.error === 'NO_AUTENTICADO')) return 'Su sesión expiró; vuelva a iniciar sesión.';
         if (cuerpo && typeof cuerpo.message === 'string' && cuerpo.message.trim() !== '') return cuerpo.message;
         if (estado === 403) return 'No tiene permiso para esta acción.';
         return 'No se pudo completar la acción (' + (estado || 'error de red') + ').';
@@ -160,7 +178,7 @@
 
     global.D105Declaracion = {
         ETIQUETAS_ACCION, CUENTA_PAGO_DEFECTO, hoyLocalIso, textoEstado, claseEstado, textoTipo, aCentimos, formatearMonto,
-        accionesVisibles, filasTotales, diferenciasRectificativa, filasSaldoAFavor, enlaceAsiento,
+        accionesVisibles, filasTotales, diferenciasRectificativa, bloqueSaldoAFavor, totalAPagar, enlaceAsiento,
         validarMotivo, validarPresentar, validarPagar, mensajeError, peticion
     };
 
@@ -224,6 +242,8 @@
             h += '</tbody></table></div>';
             h += '<dl class="row mb-2">';
             (U.diferenciasRectificativa(v) || []).forEach(d => { h += dd(d.etiqueta, esc(U.formatearMonto(d.valor))); });
+            const tp = U.totalAPagar(v);
+            if (tp) h += dd(tp.etiqueta, '<strong id="d105DeclTotalAPagar">' + esc(U.formatearMonto(tp.valor)) + '</strong>');
             h += dd('Número TRIBU-CR', esc(v.numeroTribu || '—'));
             h += dd('Fecha de presentación', esc(v.fechaPresentacion || '—'));
             h += dd('Fecha de pago', esc(v.fechaPago || '—'));
@@ -234,10 +254,11 @@
             h += dd('Redondeo', esc(v.redondeo || '—'));
             h += '</dl>';
         }
-        const saldo = U.filasSaldoAFavor(panel.saldoAFavor);
-        if (saldo.length) {
-            h += '<div class="alert alert-info py-2" id="d105DeclSaldo"><strong>Saldo a favor</strong> (sin compensación automática): ' +
-                saldo.map(s => esc(s.etiqueta) + ' ' + esc(U.formatearMonto(s.valor))).join(' · ') + '</div>';
+        const saldo = U.bloqueSaldoAFavor(panel.saldoAFavor);
+        if (saldo) {
+            h += '<div class="alert alert-info py-2" id="d105DeclSaldo"><strong class="fs-5">Saldo a favor: ' + esc(U.formatearMonto(saldo.neto)) +
+                '</strong> <span class="small">(sin compensación automática)</span><div class="small text-muted">' +
+                saldo.detalle.map(d => esc(d.etiqueta) + ' ' + esc(U.formatearMonto(d.valor))).join(' · ') + '</div></div>';
         }
         if (panel.historial && panel.historial.length > 1) {
             h += '<details class="mb-3"><summary class="small text-muted">Historial (' + panel.historial.length + ')</summary><ul class="small mb-0 mt-1">';

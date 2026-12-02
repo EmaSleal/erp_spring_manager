@@ -57,7 +57,7 @@ public class DeclaracionRtsService {
     public static final String MSG_SIN_DIAS_SIMPLIFICADO = "El trimestre no tuvo días en régimen simplificado; no hay D-105 que declarar";
     public static final String MSG_SIN_DIFERENCIA = "No hay diferencia que rectificar";
     public static final String MSG_SIN_MONTO_POR_PAGAR =
-        "La rectificativa no tiene monto por pagar; el saldo a favor se compensa fuera del ERP";
+        "La declaración no tiene monto por pagar (el total neto es cero o a favor); el saldo a favor se compensa fuera del ERP";
     public static final String MSG_CAMBIO = "El cálculo cambió desde que se contabilizó; recalcule antes de presentar";
     public static final String MSG_INCOMPLETO = "El cálculo del D-105 está incompleto (líneas sin tarifa, con tarifa sin categoría o "
         + "en moneda extranjera sin tipo de cambio); corrija las compras antes de declarar";
@@ -140,8 +140,7 @@ public class DeclaracionRtsService {
                 }
             }
             case PRESENTADA -> {
-                if (!vigente.esRectificativa() || vigente.getDiferenciaIva().max(BigDecimal.ZERO)
-                    .add(vigente.getDiferenciaRenta().max(BigDecimal.ZERO)).signum() > 0) {
+                if (montoIva(vigente).add(montoRenta(vigente)).signum() > 0) {
                     a.add(ACCION_PAGAR);
                 }
                 agregarRectificar(a, vigente, resultado, completo, hoy);
@@ -161,8 +160,9 @@ public class DeclaracionRtsService {
     }
 
     /**
-     * Saldo deudor neto de 2.1.02.003 y 2.1.02.004 en los asientos de cuota y pago vigentes de las declaraciones no anuladas del
-     * trimestre (un asiento revertido deja de estar enlazado, así que el par reversado no cuenta). Null si ninguno es deudor.
+     * Saldo deudor de 2.1.02.003 y 2.1.02.004 en los asientos de cuota y pago vigentes de las declaraciones no anuladas del
+     * trimestre (un asiento revertido deja de estar enlazado, así que el par reversado no cuenta). {@code iva} y {@code renta}
+     * llevan signo (positivo = saldo deudor); {@code neto} es su suma y solo se informa si es mayor que cero.
      */
     private DeclaracionesRtsVistaDTO.SaldoAFavor saldoAFavor(List<DeclaracionRts> cadena) {
         List<Long> ids = new ArrayList<>();
@@ -181,12 +181,14 @@ public class DeclaracionRtsService {
             return null;
         }
         AsientoDeclaracionRtsService.Cuentas c = asientos.cuentas();
-        BigDecimal iva = repository.saldoDeudor(ids, c.ivaPorPagar().getIdCuenta()).max(BigDecimal.ZERO);
-        BigDecimal renta = repository.saldoDeudor(ids, c.rentaPorPagar().getIdCuenta()).max(BigDecimal.ZERO);
-        if (iva.signum() == 0 && renta.signum() == 0) {
+        BigDecimal iva = repository.saldoDeudor(ids, c.ivaPorPagar().getIdCuenta());
+        BigDecimal renta = repository.saldoDeudor(ids, c.rentaPorPagar().getIdCuenta());
+        BigDecimal neto = iva.add(renta);
+        if (neto.signum() <= 0) {
             return null;
         }
-        return new DeclaracionesRtsVistaDTO.SaldoAFavor(iva.toPlainString(), renta.toPlainString());
+        return new DeclaracionesRtsVistaDTO.SaldoAFavor(DeclaracionRtsDTO.texto(iva), DeclaracionRtsDTO.texto(renta),
+            DeclaracionRtsDTO.texto(neto));
     }
 
     // ── Acciones ─────────────────────────────────────────────────────────────
@@ -330,9 +332,9 @@ public class DeclaracionRtsService {
             throw new IllegalArgumentException("La fecha de pago no puede ser anterior a la de presentación (" + d.getFechaPresentacion() + ")");
         }
         CuentaContable origen = cuentaOrigen(cuentaOrigenCodigo);
-        BigDecimal pagoIva = d.esRectificativa() ? d.getDiferenciaIva().max(BigDecimal.ZERO) : d.getCuotaIva();
-        BigDecimal pagoRenta = d.esRectificativa() ? d.getDiferenciaRenta().max(BigDecimal.ZERO) : d.getRenta();
-        if (d.esRectificativa() && pagoIva.add(pagoRenta).signum() == 0) {
+        BigDecimal pagoIva = montoIva(d);
+        BigDecimal pagoRenta = montoRenta(d);
+        if (pagoIva.add(pagoRenta).signum() <= 0) {
             throw new DeclaracionRtsConflictoException(MSG_SIN_MONTO_POR_PAGAR);
         }
         if (validadorPeriodo.estaCerrado(fechaPago)) {
@@ -388,6 +390,15 @@ public class DeclaracionRtsService {
     }
 
     // ── Reglas ───────────────────────────────────────────────────────────────
+
+    /** Monto del IVA de la declaración que se paga: la cuota (original) o la diferencia con signo (rectificativa). */
+    static BigDecimal montoIva(DeclaracionRts d) {
+        return d.esRectificativa() ? d.getDiferenciaIva() : d.getCuotaIva();
+    }
+
+    static BigDecimal montoRenta(DeclaracionRts d) {
+        return d.esRectificativa() ? d.getDiferenciaRenta() : d.getRenta();
+    }
 
     private D105Resultado calcularCompleto(LocalDate desde, LocalDate hasta) {
         D105Resultado r = calculo.calcular(desde, hasta);

@@ -73,29 +73,31 @@ public class AsientoDeclaracionRtsService {
     }
 
     /**
-     * Asiento del pago: {@code DR pasivo IVA / DR pasivo renta / CR cuenta de origen} por los montos pagados.
-     *
-     * @return el asiento contabilizado, o null si no hay monto que pagar
+     * Asiento del pago de una declaración: lleva a cero su pasivo en cada cuenta y acredita al origen solo el neto. Los montos
+     * llevan signo: positivo → {@code DR pasivo}; negativo → {@code CR pasivo} (el IVA a favor se compensa dentro del mismo
+     * formulario). {@code CR origen} = montoIva + montoRenta, que debe ser positivo.
      */
     @Transactional
-    public AsientoContable asientoPago(String concepto, LocalDate fecha, CuentaContable origen, BigDecimal pagoIva,
-                                       BigDecimal pagoRenta) {
+    public AsientoContable asientoPago(String concepto, LocalDate fecha, CuentaContable origen, BigDecimal montoIva,
+                                       BigDecimal montoRenta) {
+        BigDecimal neto = montoIva.add(montoRenta);
+        if (neto.signum() <= 0) {
+            throw new IllegalStateException("No hay monto por pagar");
+        }
         Cuentas c = cuentas();
         List<DetalleAsiento> lineas = new ArrayList<>();
-        BigDecimal total = BigDecimal.ZERO;
-        if (pagoIva.signum() > 0) {
-            lineas.add(linea(c.ivaPorPagar(), pagoIva, BigDecimal.ZERO, "Pago del IVA del régimen simplificado"));
-            total = total.add(pagoIva);
-        }
-        if (pagoRenta.signum() > 0) {
-            lineas.add(linea(c.rentaPorPagar(), pagoRenta, BigDecimal.ZERO, "Pago del impuesto sobre la renta del régimen simplificado"));
-            total = total.add(pagoRenta);
-        }
-        if (lineas.isEmpty()) {
-            return null;
-        }
-        lineas.add(linea(origen, BigDecimal.ZERO, total, "Pago del D-105"));
+        agregarPasivo(lineas, c.ivaPorPagar(), montoIva, "IVA del régimen simplificado");
+        agregarPasivo(lineas, c.rentaPorPagar(), montoRenta, "Impuesto sobre la renta del régimen simplificado");
+        lineas.add(linea(origen, BigDecimal.ZERO, neto, "Pago del D-105"));
         return crearContabilizado(concepto, fecha, lineas);
+    }
+
+    private static void agregarPasivo(List<DetalleAsiento> lineas, CuentaContable pasivo, BigDecimal monto, String que) {
+        if (monto.signum() > 0) {
+            lineas.add(linea(pasivo, monto, BigDecimal.ZERO, "Pago: " + que));
+        } else if (monto.signum() < 0) {
+            lineas.add(linea(pasivo, BigDecimal.ZERO, monto.abs(), "Compensación dentro del D-105: " + que));
+        }
     }
 
     /** Revierte un asiento de la declaración con la fecha del original (mismo día), con el motivo dado. */

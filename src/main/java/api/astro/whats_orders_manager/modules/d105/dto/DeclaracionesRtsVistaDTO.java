@@ -27,6 +27,7 @@ public record DeclaracionesRtsVistaDTO(int anio, int trimestre,
     public record Hoy(String estado, String totalComputable, String cuotaIva, String renta, String cuotaTotal) {
     }
 
-    public record SaldoAFavor(String iva, String renta) {
+    /** {@code iva} y {@code renta} con signo (positivo = saldo deudor); {@code neto} = iva + renta, siempre mayor que cero. */
+    public record SaldoAFavor(String iva, String renta, String neto) {
     }
 }

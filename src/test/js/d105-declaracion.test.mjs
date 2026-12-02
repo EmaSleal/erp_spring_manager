@@ -56,13 +56,40 @@ test('rectificativa: diferencias con signo; original no', () => {
     assert.equal(U.diferenciasRectificativa(null), null);
 });
 
-test('saldo a favor: solo positivos', () => {
-    assert.deepEqual(plano(U.filasSaldoAFavor(null)), []);
-    assert.deepEqual(plano(U.filasSaldoAFavor({ iva: '0.00', renta: '0' })), []);
-    const f = U.filasSaldoAFavor({ iva: '250.00', renta: '0.00' });
-    assert.equal(f.length, 1);
-    assert.equal(f[0].etiqueta, 'IVA');
-    assert.equal(U.formatearMonto(f[0].valor), '₡250,00');
+test('saldo a favor: el neto positivo va en primer plano; sin neto positivo no hay bloque', () => {
+    assert.equal(U.bloqueSaldoAFavor(null), null);
+    assert.equal(U.bloqueSaldoAFavor({ iva: '0.00', renta: '0', neto: '0.00' }), null);
+    assert.equal(U.bloqueSaldoAFavor({ iva: '5', renta: '-10', neto: '-5' }), null);
+    const b = U.bloqueSaldoAFavor({ iva: '250.00', renta: '-50.00', neto: '200.00' });
+    assert.equal(U.formatearMonto(b.neto), '₡200,00');
+    assert.equal(b.detalle.length, 2);
+    assert.equal(U.formatearMonto(b.detalle[1].valor), '-₡50,00');
+});
+
+test('total a pagar: original y rectificativa mixta (renta +10, IVA -5 -> 5.00)', () => {
+    const o = U.totalAPagar({ tipo: 'ORIGINAL', cuotaIva: '130', renta: '5', totalAPagar: '135.00' });
+    assert.equal(o.etiqueta, 'Total a pagar');
+    assert.equal(U.formatearMonto(o.valor), '₡135,00');
+    assert.equal(o.saldoAFavor, false);
+    const r = U.totalAPagar({ tipo: 'RECTIFICATIVA', diferenciaIva: '-5.00', diferenciaRenta: '10.00', totalAPagar: '5.00' });
+    assert.equal(U.formatearMonto(r.valor), '₡5,00');
+    assert.equal(r.saldoAFavor, false);
+});
+
+test('total a pagar <= 0: saldo a favor por el neto y sin botón PAGAR', () => {
+    const r = U.totalAPagar({ tipo: 'RECTIFICATIVA', diferenciaIva: '-5.00', diferenciaRenta: '-10.00', totalAPagar: '-15.00' });
+    assert.equal(r.saldoAFavor, true);
+    assert.equal(U.formatearMonto(r.valor), '₡15,00');
+    assert.equal(U.totalAPagar({ totalAPagar: '0.00' }).saldoAFavor, true);
+    assert.equal(U.totalAPagar({}), null);
+    assert.equal(U.totalAPagar(null), null);
+    // el servidor no ofrece PAGAR con neto <= 0; el panel solo muestra lo que llega
+    assert.deepEqual(plano(cods({ puedeDeclarar: true, acciones: ['RECTIFICAR'] })), ['RECTIFICAR']);
+});
+
+test('401: sesión expirada', () => {
+    assert.equal(U.mensajeError({ error: 'NO_AUTENTICADO', message: 'x' }, 401), 'Su sesión expiró; vuelva a iniciar sesión.');
+    assert.equal(U.mensajeError(null, 401), 'Su sesión expiró; vuelva a iniciar sesión.');
 });
 
 test('formato de montos sin coma flotante', () => {

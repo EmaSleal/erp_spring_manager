@@ -575,6 +575,7 @@ class DeclaracionRtsServiceJpaTest {
         assertThat(vista.saldoAFavor()).isNotNull();
         assertThat(new BigDecimal(vista.saldoAFavor().iva())).isEqualByComparingTo("20");
         assertThat(new BigDecimal(vista.saldoAFavor().renta())).isEqualByComparingTo("5");
+        assertThat(new BigDecimal(vista.saldoAFavor().neto())).isEqualByComparingTo("25");
 
         // la rectificativa sigue el mismo ciclo; sin monto por pagar no se paga (queda PRESENTADA, sin compensación automática)
         servicio.presentar(r.id(), "TRIBU-456", HOY, usuario);
@@ -584,8 +585,30 @@ class DeclaracionRtsServiceJpaTest {
     }
 
     @Test
-    @DisplayName("pagar una rectificativa paga solo las diferencias positivas; entre las dos declaraciones el pasivo queda en cero")
-    void pagarRectificativaMixta() {
+    @DisplayName("T-072 criterio 19: rectificativa con renta +10 e IVA −5 → DR 2.1.02.004 10 / CR 2.1.02.003 5 / CR Caja 5; su pasivo queda en cero")
+    void pagarRectificativaSignosOpuestos() {
+        DeclaracionRtsDTO original = pagada(); // 100 / 50
+        actual = resultado("95", "60", 1L, 2L, 3L); // IVA −5, renta +10
+        DeclaracionRtsDTO r = servicio.rectificar(original.id(), usuario);
+        assertThat(r.totalAPagar()).isEqualTo("5.00");
+        servicio.presentar(r.id(), "TRIBU-789", HOY, usuario);
+        assertThat(servicio.consultar(2027, 1, true).acciones()).contains("PAGAR");
+
+        DeclaracionRtsDTO p = servicio.pagar(r.id(), HOY, null, usuario);
+
+        assertThat(lineas(p.asientoPagoId())).containsExactlyInAnyOrder("2.1.02.004 10.00/0.00", "2.1.02.003 0.00/5.00",
+                "1.1.01.001 0.00/5.00");
+        List<Long> deLaRectificativa = List.of(p.asientoCuotaId(), p.asientoPagoId());
+        assertThat(saldoAcreedor(ivaPorPagar, deLaRectificativa)).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(saldoAcreedor(rentaPorPagar, deLaRectificativa)).isEqualByComparingTo(BigDecimal.ZERO);
+        DeclaracionesRtsVistaDTO vista = servicio.consultar(2027, 1, true);
+        assertThat(vista.saldoAFavor()).isNull();
+        assertThat(vista.vigente().estado()).isEqualTo("PAGADA");
+    }
+
+    @Test
+    @DisplayName("pagar una rectificativa con IVA +30 y renta −5 paga el neto 25: DR 2.1.02.003 30 / CR 2.1.02.004 5 / CR Caja 25")
+    void pagarRectificativaNeto() {
         DeclaracionRtsDTO original = pagada();
         actual = resultado("130", "45", 1L, 2L, 3L); // IVA +30, renta −5
         DeclaracionRtsDTO r = servicio.rectificar(original.id(), usuario);
@@ -593,10 +616,37 @@ class DeclaracionRtsServiceJpaTest {
 
         DeclaracionRtsDTO p = servicio.pagar(r.id(), HOY, null, usuario);
 
-        assertThat(lineas(p.asientoPagoId())).containsExactlyInAnyOrder("2.1.02.003 30.00/0.00", "1.1.01.001 0.00/30.00");
-        DeclaracionesRtsVistaDTO vista = servicio.consultar(2027, 1, true);
-        assertThat(new BigDecimal(vista.saldoAFavor().iva())).isEqualByComparingTo("0");
-        assertThat(new BigDecimal(vista.saldoAFavor().renta())).isEqualByComparingTo("5");
+        assertThat(lineas(p.asientoPagoId())).containsExactlyInAnyOrder("2.1.02.003 30.00/0.00", "2.1.02.004 0.00/5.00",
+                "1.1.01.001 0.00/25.00");
+        assertThat(servicio.consultar(2027, 1, true).saldoAFavor()).isNull();
+    }
+
+    @Test
+    @DisplayName("rectificativa con ambos impuestos a favor: Pagar → 409, sigue PRESENTADA, sin PAGAR en las acciones; saldo a favor por el neto")
+    void rectificativaTotalmenteAFavor() {
+        DeclaracionRtsDTO original = pagada();
+        actual = resultado("80", "45", 1L);
+        DeclaracionRtsDTO r = servicio.rectificar(original.id(), usuario);
+        servicio.presentar(r.id(), "TRIBU-1", HOY, usuario);
+        assertThat(r.totalAPagar()).isEqualTo("-25.00");
+
+        assertThatThrownBy(() -> servicio.pagar(r.id(), HOY, null, usuario)).isInstanceOf(DeclaracionRtsConflictoException.class)
+                .hasMessage(DeclaracionRtsService.MSG_SIN_MONTO_POR_PAGAR);
+        DeclaracionesRtsVistaDTO v = servicio.consultar(2027, 1, true);
+        assertThat(v.vigente().estado()).isEqualTo("PRESENTADA");
+        assertThat(v.acciones()).doesNotContain("PAGAR");
+        assertThat(new BigDecimal(v.saldoAFavor().neto())).isEqualByComparingTo("25");
+    }
+
+    @Test
+    @DisplayName("una original en cero no se puede pagar (409): no hay monto por pagar")
+    void originalEnCeroNoSePaga() {
+        actual = resultado("0", "0", 1L);
+        DeclaracionRtsDTO d = presentada();
+        assertThat(d.totalAPagar()).isEqualTo("0.00");
+        assertThatThrownBy(() -> servicio.pagar(d.id(), HOY, null, usuario)).isInstanceOf(DeclaracionRtsConflictoException.class)
+                .hasMessage(DeclaracionRtsService.MSG_SIN_MONTO_POR_PAGAR);
+        assertThat(servicio.consultar(2027, 1, true).acciones()).doesNotContain("PAGAR");
     }
 
     @Test

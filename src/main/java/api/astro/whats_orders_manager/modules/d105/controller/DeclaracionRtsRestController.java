@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -88,6 +90,11 @@ public class DeclaracionRtsRestController {
 
     // ── Errores ──────────────────────────────────────────────────────────────
 
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Map<String, String>> noAutenticado(AuthenticationException e) {
+        return respuesta(HttpStatus.UNAUTHORIZED, "NO_AUTENTICADO", "Sesión no iniciada o vencida; inicie sesión de nuevo");
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<Map<String, String>> conflicto(IllegalStateException e) {
         return respuesta(HttpStatus.CONFLICT, "CONFLICTO", e.getMessage());
@@ -110,6 +117,6 @@ public class DeclaracionRtsRestController {
 
     private Usuario usuario(Authentication authentication) {
         return usuarioService.findByEmail(authentication.getName())
-            .orElseThrow(() -> new IllegalStateException("Usuario no encontrado: " + authentication.getName()));
+            .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Usuario no encontrado: " + authentication.getName()));
     }
 }

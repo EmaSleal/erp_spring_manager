@@ -1,15 +1,12 @@
-# T-072 — Smoke test (criterio 16)
+# T-072 — Smoke test (criterios 16 y 22, incluye Review 1)
 
-Resultado: **todos los pasos pasaron** (sin errores de implementación detectados). Protocolo de CLAUDE.md «Protocolo de verificación (smoke tests)».
+Resultado: **todos los pasos pasaron**; sin errores de implementación. Protocolo de CLAUDE.md «Protocolo de verificación (smoke tests)».
 
 ## Entorno
-
-- Código: copia `git archive` del árbol escrito con `git write-tree` (`3aabdd914540daa3aa670f320e2ae73542a452b5`, rama `t-072-d-105-declaracion-trimestral-cuentas-del`, cambios en el índice sin commit). Sin `.env`/`.env.local`. Jar construido con `./mvnw -q -DskipTests package` en la copia. Línea base de esquema: copia `git archive prod` (V69).
-- MySQL: contenedor `t072-mysql` (imagen `mysql:8.0`, `--tmpfs /var/lib/mysql`, `--default-time-zone=America/Costa_Rica`, puerto 127.0.0.1:33072); eliminado al final.
-- App: `TZ=America/Costa_Rica`, `APP_SCHEDULING_ENABLED=false`, `TIPO_CAMBIO_SYNC_ENABLED=false`, `-Djdk.net.hosts.file` (solo localhost), `SPRING_PROFILES_ACTIVE=smoke`, `APP_CLOCK_FIXED=2027-04-10T10:00:00`, directorios en un temporal propio, `HACIENDA_CRYPTO_KEY` aleatoria, `env -i`.
-- Esquema (la migración no corre desde cero sobre una base vacía): (1) jar de `prod` con `SPRING_FLYWAY_ENABLED=false` y `SPRING_JPA_HIBERNATE_DDL_AUTO=create` genera el esquema V69; (2) jar de la rama con `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true SPRING_FLYWAY_BASELINE_VERSION=69` y `ddl-auto=validate`.
-- Primer arranque de la rama: V70 abortó con «falta la cuenta padre «2.1.02» del plan de cuentas» (comportamiento correcto de la guarda de la migración sobre un catálogo vacío). Se sembró el catálogo mínimo (abajo), se borró la fila fallida de `flyway_schema_history` y se rearrancó.
-- Resultado del rearranque (`flyway_schema_history`): V70 (Java) y V71 (SQL) aplicados con éxito; el arranque con `ddl-auto=validate` pasó (Hibernate valida las entidades nuevas); «Successfully applied 2 migrations … now at version v71».
+- Código: copia `git archive` del árbol escrito con `git write-tree` (`fbea6dddd8bf8c68c3342edceddcdcf6781c5997`, rama `t-072-d-105-declaracion-trimestral-cuentas-del`, correcciones de Review 1 en el índice, sin commit), sin `.env`. Jar con `./mvnw -q -DskipTests package`. Línea base de esquema: copia `git archive prod` (V69).
+- MySQL `t072-mysql` (`mysql:8.0`, `--tmpfs /var/lib/mysql`, `--default-time-zone=America/Costa_Rica`, solo 127.0.0.1), eliminado al final.
+- App: `env -i`, `TZ=America/Costa_Rica`, `APP_SCHEDULING_ENABLED=false`, `TIPO_CAMBIO_SYNC_ENABLED=false`, `-Djdk.net.hosts.file` solo localhost, `SPRING_PROFILES_ACTIVE=smoke`, `APP_CLOCK_FIXED=2027-04-10T10:00:00`, directorios en un temporal propio, clave Hacienda aleatoria.
+- Esquema: (1) jar de `prod` con `SPRING_FLYWAY_ENABLED=false` + `SPRING_JPA_HIBERNATE_DDL_AUTO=create` genera V69; (2) se siembra el catálogo mínimo; (3) jar de la rama con baseline 69 y `ddl-auto=validate`. V70 (Java) y V71 (SQL) se aplicaron y la validación de Hibernate pasó («Successfully applied 2 migrations … now at version v71»). V70 creó 2.1.02.003, 2.1.02.004, 5.1.03, 5.1.03.001, 5.4, 5.4.01, 5.4.01.001.
 
 ```
 +---------+-------------------------+----------+---------+
@@ -21,61 +18,55 @@ Resultado: **todos los pasos pasaron** (sin errores de implementación detectado
 +---------+-------------------------+----------+---------+
 ```
 
-V70 creó (log): 2.1.02.003, 2.1.02.004, 5.1.03, 5.1.03.001, 5.4, 5.4.01, 5.4.01.001 (más las claves RTS_* de parametros_contables).
-
 ## Datos sembrados
+- SQL (el esquema de Hibernate no trae semillas): catálogo 1, 1.1, 1.1.01, 1.1.01.001 Caja General, 1.1.03(.001), 2, 2.1, 2.1.01(.001), 2.1.02, 5, 5.1, 5.3, 5.3.01, 5.3.01.001; claves CPP_*. Admin de bootstrap (variables BOOTSTRAP_ADMIN_*) con todos los permisos (REPORTE_D105_VER, D105_DECLARAR); `require_cambio_password` en 0 por SQL. Nota: el DataInitializer del jar de `prod` crea un usuario ADMIN por defecto; se borró antes de que el bootstrap creara el del smoke.
+- API: régimen SIMPLIFICADO desde 2027-01-01; tramo de parámetros 2027-01-01 con **redondeo COLONES**, factorRenta 0.015, baseConIva, cuenta 5.3.01, factores CAT_13 0.035, CAT_2 0.02, CAT_1 0.01, CAT_4 y PROVEEDOR_RTS 0.035, **EXENTAS 0** (solo suma renta). Valores desechables.
+- Compras por `POST /api/cuentas-pagar` (NO_ACREDITABLE, cuenta 5.3.01.001), cada una con su asiento de compra:
 
-Por SQL (el esquema generado por Hibernate no trae semillas): catálogo mínimo 1, 1.1, 1.1.01, **1.1.01.001 Caja General**, 1.1.03, 1.1.03.001, 2, 2.1, 2.1.01, 2.1.01.001, 2.1.02, 5, 5.1, 5.3, 5.3.01, **5.3.01.001 Compras**; claves CPP_CUENTA_POR_PAGAR, CPP_IVA_CREDITO_FISCAL, CPP_CUENTA_COMPRAS, CPP_BANCO_EFECTIVO. Admin de bootstrap (variables BOOTSTRAP_ADMIN_*; `require_cambio_password` puesto en 0 por SQL para poder usar el API) con todos los permisos (incluye REPORTE_D105_VER y D105_DECLARAR, ya concedidos por DataInitializer/V71).
+| CxP | Fecha | Tarifa (categoría) | Base | IVA | Cuota IVA exacta |
+|---|---|---|---|---|---|
+| CPP-2027-00001 | 2027-01-15 | 08 (CAT_13) | 10100 | 1313 | 399.455 |
+| CPP-2027-00002 | 2027-02-10 | 02 (CAT_1) | 4000 | 40 | 40.40 |
+| CPP-2027-00003 | 2027-03-05 | 03 (CAT_2) | 2000 | 40 | 40.80 |
+| CPP-2027-00004 (tardía) | 2027-03-20 | 08 (CAT_13) | 2000 | 260 | 79.10 |
+| CPP-2027-00005 (exenta, paso 9) | 2027-03-25 | 01 (EXENTAS, factor 0) | 50000 | 0 | 0 |
 
-Por API (autenticado con login de formulario + CSRF):
+## Redondeo (COLONES)
+Por categoría: 399 + 40 + 41 = **480**. Una vez por impuesto (aplicado): round(480.655) = **481**. Renta: round(17493 × 0.015 = 262.395) = **262**. Se aplica una sola vez sobre el total de cada impuesto (ADR-087).
 
-- `POST /api/regimen-tributario {"regimen":"SIMPLIFICADO","vigenteDesde":"2027-01-01"}` → 200.
-- `POST /api/d105/parametros` tramo 2027-01-01: factorRenta 0.015, baseConIva true, cuentas `["5.3.01"]`, **redondeo COLONES**, factores CAT_13 0.035, CAT_2 0.02, CAT_1 0.01, CAT_4/EXENTAS/PROVEEDOR_RTS 0.035 (con confirmarFactorIgualCat13). Valores desechables, no son los del contador. → 200.
-- `POST /api/proveedores` (Proveedor Smoke SA, NACIONAL) → 200.
-- Compras del trimestre por `POST /api/cuentas-pagar` (líneas con cuenta 5.3.01.001, tratamiento NO_ACREDITABLE), cada una con su asiento de compra:
-
-| CxP | Fecha | Tarifa (categoría) | Base | IVA | Total línea | Cuota IVA exacta |
-|---|---|---|---|---|---|---|
-| CPP-2027-00001 (SMK-001) | 2027-01-15 | 08 (CAT_13, 0.035) | 10100 | 1313 | 11413 | 399.455 |
-| CPP-2027-00002 (SMK-002) | 2027-02-10 | 02 (CAT_1, 0.01) | 4000 | 40 | 4040 | 40.40 |
-| CPP-2027-00003 (SMK-003) | 2027-03-05 | 03 (CAT_2, 0.02) | 2000 | 40 | 2040 | 40.80 |
-| CPP-2027-00004 (SMK-004, tardía) | 2027-03-20 | 08 (CAT_13) | 2000 | 260 | 2260 | 79.10 |
-
-## Comparación de redondeo (COLONES)
-
-| | Redondeo por categoría (no aplicado) | Redondeo una vez por impuesto (aplicado) |
-|---|---|---|
-| Original (compras 1–3) | 399 + 40 + 41 = **480** | round(399.455 + 40.40 + 40.80 = 480.655) = **481** |
-| Con la compra tardía | 399 + 40 + 41 + 79 = 559 | round(559.755) = **560** |
-| Renta original | — | round(17493 × 0.015 = 262.395) = **262** |
-| Renta con la tardía | — | round(19753 × 0.015 = 296.295) = **296** |
-
-La diferencia entre ambos métodos (480 vs 481) confirma que el redondeo se aplica una sola vez sobre el total de cada impuesto (ADR-087).
+## Resumen de la cadena
+| Decl. | Tipo | Cuota IVA | Renta | Dif. IVA | Dif. renta | totalAPagar | Estado final |
+|---|---|---|---|---|---|---|---|
+| 1 | ORIGINAL | 481 | 262 | — | — | 743 | PAGADA (asiento cuota 4, pago 5) |
+| 2 | RECTIFICATIVA | 560 | 296 | +79 | +34 | 113 | PAGADA (cuota 7, pago 8) |
+| 3 | RECTIFICATIVA | 160 | 875 | **−400** | **+579** | **179** | PAGADA (cuota 11, pago 12) |
+| 4 | RECTIFICATIVA | 160 | 125 | 0 | **−750** | **−750** | PRESENTADA; Pagar → 409; saldo a favor 750 |
 
 ## Pasos
-
-### 1. Pantalla y panel (trimestre 2027-T1)
-
+### 0. Sin sesión (criterio 21)
 ```
-GET /contabilidad/d105?anio=2027&trimestre=1 -> 200
-GET /api/d105/declaraciones?anio=2027&trimestre=1
+GET /api/d105/declaraciones?anio=2027&trimestre=1 (sin sesión)
+{"status":401,"error":"Unauthorized","message":"Sesión no iniciada o vencida; inicie sesión de nuevo"}
+HTTP 401
+POST /api/d105/declaraciones (sin sesión, sin CSRF)
+{"status":403,"error":"Forbidden","message":"Sesión vencida o token de seguridad inválido; recargue la página"}
+HTTP 403
+```
+GET sin sesión → **401** JSON (no 409). El POST sin sesión ni CSRF lo corta antes el filtro CSRF (403), como en el resto de la API; el 401 del controlador sin usuario se cubre con prueba.
+
+### 1. Panel T1 2027 (HTTP 200 en `/contabilidad/d105`)
+```
 {"anio":2027,"trimestre":1,"desde":"2027-01-01","hasta":"2027-03-31","puedeDeclarar":true,"vigente":null,"historial":[],"hoy":{"estado":"COMPLETO","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00"},"hoyError":null,"difiere":false,"saldoAFavor":null,"acciones":["CALCULAR"]}
 HTTP 200
 ```
 
-Acciones = `["CALCULAR"]`. El cálculo de hoy coincide con la previsión: IVA 481, renta 262, total 743.
-
 ### 2. Calcular y contabilizar → CALCULADA
-
-`POST /api/d105/declaraciones {"anio":2027,"trimestre":1}`
-
 ```
-{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"CALCULADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"numeroTribu":null,"fechaPresentacion":null,"fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":4,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+POST calcular
+{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"CALCULADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"totalAPagar":"743.00","numeroTribu":null,"fechaPresentacion":null,"fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":4,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
 HTTP 201
 ```
-
-Asiento de la cuota (id 4, tipo AUTOMATICO_IMPUESTO, fecha 2027-03-31) y saldos:
-
+Asiento 4 (AUTOMATICO_IMPUESTO, 2027-03-31): DR 5.1.03.001 481 / CR 2.1.02.003 481; DR 5.4.01.001 262 / CR 2.1.02.004 262 (enteros = montos declarados).
 ```
 +----+---------------+------------+---------------------+---------------+------------+--------+--------+
 | id | numero        | fecha      | tipo                | estado        | codigo     | debe   | haber  |
@@ -85,66 +76,36 @@ Asiento de la cuota (id 4, tipo AUTOMATICO_IMPUESTO, fecha 2027-03-31) y saldos:
 |  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.4.01.001 | 262.00 |   0.00 |
 |  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |   0.00 | 262.00 |
 +----+---------------+------------+---------------------+---------------+------------+--------+--------+
-+------------+--------+--------+--------------+
-| codigo     | debe   | haber  | saldo_deudor |
-+------------+--------+--------+--------------+
-| 2.1.02.003 |   0.00 | 481.00 |      -481.00 |
-| 2.1.02.004 |   0.00 | 262.00 |      -262.00 |
-| 5.1.03.001 | 481.00 |   0.00 |       481.00 |
-| 5.4.01.001 | 262.00 |   0.00 |       262.00 |
-+------------+--------+--------+--------------+
 ```
 
-Los montos del asiento (481 / 262) son iguales a los declarados redondeados (enteros).
-
-### 3. Reversión manual desde Contabilidad: rechazada
-
+### 3. Reversión manual desde Contabilidad → rechazada
 ```
-POST /contabilidad/asientos/api/4/revertir {"motivo":"Intento de reversion manual desde Contabilidad"}
+POST revertir asiento 4
 {"error":"Asiento de la declaración D-105: revierta o rectifique desde Contabilidad › D-105"}
 HTTP 400
 ```
 
-Rechazo con el mensaje D-105 (el endpoint existente de Contabilidad responde 400 con ese mensaje).
-
-### 4. Presentar → PRESENTADA (y transición inválida → 409)
-
+### 4. Presentar → PRESENTADA (repetir → 409)
 ```
 POST presentar
-{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"PRESENTADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"numeroTribu":"SMOKE-0001","fechaPresentacion":"2027-04-10","fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":4,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"PRESENTADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"totalAPagar":"743.00","numeroTribu":"SMOKE-0001","fechaPresentacion":"2027-04-10","fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":4,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
 HTTP 200
-POST presentar again (invalid transition)
+POST presentar (otra vez)
 {"error":"CONFLICTO","message":"Solo se puede presentar una declaración CALCULADA; la declaración #1 está PRESENTADA"}
 HTTP 409
 ```
 
-### 5. Pagar desde Caja General → PAGADA
-
-`POST /api/d105/declaraciones/1/pagar {"fechaPago":"2027-04-10","cuentaOrigenCodigo":"1.1.01.001"}`
-
+### 5. Pagar desde 1.1.01.001 → PAGADA (presentar sobre PAGADA → 409)
 ```
 POST pagar
-{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"PAGADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"numeroTribu":"SMOKE-0001","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":4,"asientoPagoId":5,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"PAGADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"totalAPagar":"743.00","numeroTribu":"SMOKE-0001","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":4,"asientoPagoId":5,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
 HTTP 200
-POST presentar on PAGADA (409 expected)
+POST presentar sobre PAGADA
 {"error":"CONFLICTO","message":"Solo se puede presentar una declaración CALCULADA; la declaración #1 está PAGADA"}
 HTTP 409
 ```
-
-Asientos y saldos tras el pago (el asiento 5 es el de pago; **2.1.02.003 y 2.1.02.004 quedan en 0.00 exacto**):
-
+Asiento 5: DR 2.1.02.003 481 + DR 2.1.02.004 262 / CR 1.1.01.001 743. Saldos de 2.1.02.003 y 2.1.02.004 = 0.00:
 ```
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-| id | numero        | fecha      | tipo                | estado        | codigo     | debe   | haber  |
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.1.03.001 | 481.00 |   0.00 |
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 |   0.00 | 481.00 |
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.4.01.001 | 262.00 |   0.00 |
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |   0.00 | 262.00 |
-|  5 | ASI-2027-0005 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 | 481.00 |   0.00 |
-|  5 | ASI-2027-0005 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 | 262.00 |   0.00 |
-|  5 | ASI-2027-0005 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 1.1.01.001 |   0.00 | 743.00 |
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
 +------------+--------+--------+--------------+
 | codigo     | debe   | haber  | saldo_deudor |
 +------------+--------+--------+--------------+
@@ -157,89 +118,29 @@ Asientos y saldos tras el pago (el asiento 5 es el de pago; **2.1.02.003 y 2.1.0
 ```
 
 ### 6. Compra tardía
-
 ```
-POST /api/cuentas-pagar CxP tardia SMK-004 2027-03-20 tarifa 08 base 2000 iva 260
 "numero":"CPP-2027-00004"
 HTTP 200
 ```
+Panel: difiere=true, acciones=["RECTIFICAR"], hoy IVA 560 / renta 296 / total 856.
 
-Marzo estaba abierto, por lo que la compra entró con asiento de compra en marzo (asiento 6). Panel después de la compra:
-
+### 7. Rectificativa 1 (diferencias del mismo signo)
 ```
-{"anio":2027,"trimestre":1,"desde":"2027-01-01","hasta":"2027-03-31","puedeDeclarar":true,"vigente":{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"PAGADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"numeroTribu":"SMOKE-0001","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":4,"asientoPagoId":5,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null},"historial":[{"id":1,"tipo":"ORIGINAL","declaracionOriginalId":null,"estado":"PAGADA","totalComputable":"17493.00","cuotaIva":"481.00","renta":"262.00","cuotaTotal":"743.00","diferenciaIva":null,"diferenciaRenta":null,"numeroTribu":"SMOKE-0001","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":4,"asientoPagoId":5,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}],"hoy":{"estado":"COMPLETO","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00"},"hoyError":null,"difiere":true,"saldoAFavor":null,"acciones":["RECTIFICAR"]}
-HTTP 200
-```
-
-`difiere: true`, acciones = `["RECTIFICAR"]`, hoy: IVA 560, renta 296, total 856.
-
-### 7. Rectificar → RECTIFICATIVA; presentar y pagar
-
-`POST /api/d105/declaraciones/1/rectificar {}`
-
-```
-POST rectificar {}
-{"id":2,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"CALCULADA","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00","diferenciaIva":"79.00","diferenciaRenta":"34.00","numeroTribu":null,"fechaPresentacion":null,"fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":7,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+POST rectificar #1
+{"id":2,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"CALCULADA","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00","diferenciaIva":"79.00","diferenciaRenta":"34.00","totalAPagar":"113.00","numeroTribu":null,"fechaPresentacion":null,"fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":7,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
 HTTP 201
-```
-
-Asientos tras rectificar (el 7 es solo la diferencia: IVA +79, renta +34; fechado el 2027-04-10, la fecha del reloj) y saldos:
-
-```
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-| id | numero        | fecha      | tipo                | estado        | codigo     | debe   | haber  |
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.1.03.001 |  79.00 |   0.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 |   0.00 |  79.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.4.01.001 |  34.00 |   0.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |   0.00 |  34.00 |
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-+------------+--------+--------+--------------+
-| codigo     | debe   | haber  | saldo_deudor |
-+------------+--------+--------+--------------+
-| 1.1.01.001 |   0.00 | 743.00 |      -743.00 |
-| 2.1.02.003 | 481.00 | 560.00 |       -79.00 |
-| 2.1.02.004 | 262.00 | 296.00 |       -34.00 |
-| 5.1.03.001 | 560.00 |   0.00 |       560.00 |
-| 5.4.01.001 | 296.00 |   0.00 |       296.00 |
-+------------+--------+--------+--------------+
-```
-
-Transiciones de la rectificativa:
-
-```
-POST pagar on CALCULADA rectificativa (409 expected)
+POST pagar sobre CALCULADA
 {"error":"CONFLICTO","message":"Solo se puede pagar una declaración PRESENTADA; la declaración #2 está CALCULADA"}
 HTTP 409
-POST presentar rectificativa
-{"id":2,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PRESENTADA","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00","diferenciaIva":"79.00","diferenciaRenta":"34.00","numeroTribu":"SMOKE-0002","fechaPresentacion":"2027-04-10","fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":7,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+POST presentar R1
+{"id":2,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PRESENTADA","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00","diferenciaIva":"79.00","diferenciaRenta":"34.00","totalAPagar":"113.00","numeroTribu":"SMOKE-0002","fechaPresentacion":"2027-04-10","fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":7,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
 HTTP 200
-POST pagar rectificativa
-{"id":2,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PAGADA","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00","diferenciaIva":"79.00","diferenciaRenta":"34.00","numeroTribu":"SMOKE-0002","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":7,"asientoPagoId":8,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+POST pagar R1
+{"id":2,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PAGADA","totalComputable":"19753.00","cuotaIva":"560.00","renta":"296.00","cuotaTotal":"856.00","diferenciaIva":"79.00","diferenciaRenta":"34.00","totalAPagar":"113.00","numeroTribu":"SMOKE-0002","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":7,"asientoPagoId":8,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
 HTTP 200
 ```
-
-Asientos y saldos finales (asiento 8 = pago de la diferencia: DR 2.1.02.003 79 / DR 2.1.02.004 34 / CR 1.1.01.001 113). **Saldos finales de 2.1.02.003 y 2.1.02.004 = 0.00**:
-
+Asiento 7 (cuota, solo diferencia, 2027-04-10): DR 5.1.03.001 79 / CR 2.1.02.003 79; DR 5.4.01.001 34 / CR 2.1.02.004 34. Asiento 8 (pago): DR 2.1.02.003 79 / DR 2.1.02.004 34 / CR 1.1.01.001 113. Saldos:
 ```
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-| id | numero        | fecha      | tipo                | estado        | codigo     | debe   | haber  |
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.1.03.001 | 481.00 |   0.00 |
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 |   0.00 | 481.00 |
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.4.01.001 | 262.00 |   0.00 |
-|  4 | ASI-2027-0004 | 2027-03-31 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |   0.00 | 262.00 |
-|  5 | ASI-2027-0005 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 | 481.00 |   0.00 |
-|  5 | ASI-2027-0005 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 | 262.00 |   0.00 |
-|  5 | ASI-2027-0005 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 1.1.01.001 |   0.00 | 743.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.1.03.001 |  79.00 |   0.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 |   0.00 |  79.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.4.01.001 |  34.00 |   0.00 |
-|  7 | ASI-2027-0007 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |   0.00 |  34.00 |
-|  8 | ASI-2027-0008 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 |  79.00 |   0.00 |
-|  8 | ASI-2027-0008 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |  34.00 |   0.00 |
-|  8 | ASI-2027-0008 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 1.1.01.001 |   0.00 | 113.00 |
-+----+---------------+------------+---------------------+---------------+------------+--------+--------+
 +------------+--------+--------+--------------+
 | codigo     | debe   | haber  | saldo_deudor |
 +------------+--------+--------+--------------+
@@ -251,48 +152,109 @@ Asientos y saldos finales (asiento 8 = pago de la diferencia: DR 2.1.02.003 79 /
 +------------+--------+--------+--------------+
 ```
 
-Panel final: `difiere:false`, `acciones:[]`, `saldoAFavor:null`, historial (1 ORIGINAL PAGADA, 2 RECTIFICATIVA PAGADA).
-
-### 8. Otras transiciones inválidas (409)
-
+### 8. Rectificativa 2 con diferencias de signo contrario (Review 1, criterios 18–19)
+Se anula CPP-2027-00001 (13 %, API de CxP) y se registra la compra exenta CPP-2027-00005 de 50 000. IVA baja 560 → 160 y renta sube 296 → 875.
 ```
-POST rectificar again (no difference -> 409 expected)
-{"error":"CONFLICTO","message":"No hay diferencia que rectificar"}
+POST /api/cuentas-pagar/1/anular (SMK-001, 13 %)
+{"success":true,"message":"Cuenta por pagar CPP-2027-00001 anulada","data":null}
+HTTP 200
+POST /api/cuentas-pagar SMK-005 2027-03-25 tarifa 01 (exenta) base 50000 iva 0
+"numero":"CPP-2027-00005"
+HTTP 200
+```
+Panel antes: hoy total 58340 / IVA 160 / renta 875, difiere=true, acciones=["RECTIFICAR"].
+```
+POST rectificar #2 (signos opuestos)
+{"id":3,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"CALCULADA","totalComputable":"58340.00","cuotaIva":"160.00","renta":"875.00","cuotaTotal":"1035.00","diferenciaIva":"-400.00","diferenciaRenta":"579.00","totalAPagar":"179.00","numeroTribu":null,"fechaPresentacion":null,"fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":11,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+HTTP 201
+POST presentar R2
+{"id":3,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PRESENTADA","totalComputable":"58340.00","cuotaIva":"160.00","renta":"875.00","cuotaTotal":"1035.00","diferenciaIva":"-400.00","diferenciaRenta":"579.00","totalAPagar":"179.00","numeroTribu":"SMOKE-0003","fechaPresentacion":"2027-04-10","fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":11,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+HTTP 200
+GET panel (R2 PRESENTADA)
+{"difiere": false, "acciones": ["PAGAR"], "saldoAFavor": null} {"id": 3, "tipo": "RECTIFICATIVA", "declaracionOriginalId": 1, "estado": "PRESENTADA", "totalComputable": "58340.00", "cuotaIva": "160.00", "renta": "875.00", "cuotaTotal": "1035.00", "diferenciaIva": "-400.00", "diferenciaRenta": "579.00", "totalAPagar": "179.00", "numeroTribu": "SMOKE-0003", "fechaPresentacion": "2027-04-10", "fechaPago": null, "cuentaPagoCodigo": null, "asientoCuotaId": 11, "asientoPagoId": null, "fechaCalculo": "2027-04-10T10:00:00", "redondeo": "COLONES", "motivoAnulacion": null}
+POST pagar R2
+{"id":3,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PAGADA","totalComputable":"58340.00","cuotaIva":"160.00","renta":"875.00","cuotaTotal":"1035.00","diferenciaIva":"-400.00","diferenciaRenta":"579.00","totalAPagar":"179.00","numeroTribu":"SMOKE-0003","fechaPresentacion":"2027-04-10","fechaPago":"2027-04-10","cuentaPagoCodigo":"1.1.01.001","asientoCuotaId":11,"asientoPagoId":12,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+HTTP 200
+```
+- diferenciaIva **−400**, diferenciaRenta **+579**, **totalAPagar = 179** (neto).
+- Asiento 11 (cuota, diferencia): DR 2.1.02.003 400 / CR 5.1.03.001 400; DR 5.4.01.001 579 / CR 2.1.02.004 579.
+- Asiento 12 (pago): **DR 2.1.02.004 579 / CR 2.1.02.003 400 / CR 1.1.01.001 179** (a caja solo el neto).
+```
++----+---------------+------------+---------------------+---------------+------------+--------+--------+
+| id | numero        | fecha      | tipo                | estado        | codigo     | debe   | haber  |
++----+---------------+------------+---------------------+---------------+------------+--------+--------+
+| 11 | ASI-2027-0011 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 | 400.00 |   0.00 |
+| 11 | ASI-2027-0011 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.1.03.001 |   0.00 | 400.00 |
+| 11 | ASI-2027-0011 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 5.4.01.001 | 579.00 |   0.00 |
+| 11 | ASI-2027-0011 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 |   0.00 | 579.00 |
+| 12 | ASI-2027-0012 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.003 |   0.00 | 400.00 |
+| 12 | ASI-2027-0012 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 2.1.02.004 | 579.00 |   0.00 |
+| 12 | ASI-2027-0012 | 2027-04-10 | AUTOMATICO_IMPUESTO | CONTABILIZADO | 1.1.01.001 |   0.00 | 179.00 |
++----+---------------+------------+---------------------+---------------+------------+--------+--------+
+```
+Saldos tras la declaración 3 (2.1.02.003 y 2.1.02.004 = 0.00; caja −1035 = 743 + 113 + 179):
+```
++------------+--------+---------+--------------+
+| codigo     | debe   | haber   | saldo_deudor |
++------------+--------+---------+--------------+
+| 1.1.01.001 |   0.00 | 1035.00 |     -1035.00 |
+| 2.1.02.003 | 960.00 |  960.00 |         0.00 |
+| 2.1.02.004 | 875.00 |  875.00 |         0.00 |
+| 5.1.03.001 | 560.00 |  400.00 |       160.00 |
+| 5.4.01.001 | 875.00 |    0.00 |       875.00 |
++------------+--------+---------+--------------+
+```
+
+### 9. Rectificativa 3 con neto ≤ 0 (criterio 18/19)
+Se anula la compra exenta (CPP-2027-00005): renta 875 → 125, IVA sin cambio.
+```
+POST /api/cuentas-pagar/5/anular (SMK-005, la exenta)
+{"success":true,"message":"Cuenta por pagar CPP-2027-00005 anulada","data":null}
+HTTP 200
+POST rectificar #3 (neto negativo)
+{"id":4,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"CALCULADA","totalComputable":"8340.00","cuotaIva":"160.00","renta":"125.00","cuotaTotal":"285.00","diferenciaIva":"0.00","diferenciaRenta":"-750.00","totalAPagar":"-750.00","numeroTribu":null,"fechaPresentacion":null,"fechaPago":null,"cuentaPagoCodigo":null,"asientoCuotaId":14,"asientoPagoId":null,"fechaCalculo":"2027-04-10T10:00:00","redondeo":"COLONES","motivoAnulacion":null}
+HTTP 201
+POST presentar R3
+{"id":4,"tipo":"RECTIFICATIVA","declaracionOriginalId":1,"estado":"PRESENTADA","
+HTTP 200
+GET panel
+{"difiere": false, "acciones": [], "saldoAFavor": {"iva": "0.00", "renta": "750.00", "neto": "750.00"}} {"id": 4, "tipo": "RECTIFICATIVA", "declaracionOriginalId": 1, "estado": "PRESENTADA", "totalComputable": "8340.00", "cuotaIva": "160.00", "renta": "125.00", "cuotaTotal": "285.00", "diferenciaIva": "0.00", "diferenciaRenta": "-750.00", "totalAPagar": "-750.00", "numeroTribu": "SMOKE-0004", "fechaPresentacion": "2027-04-10", "fechaPago": null, "cuentaPagoCodigo": null, "asientoCuotaId": 14, "asientoPagoId": null, "fechaCalculo": "2027-04-10T10:00:00", "redondeo": "COLONES", "motivoAnulacion": null}
+POST pagar R3 (409 esperado)
+{"error":"CONFLICTO","message":"La declaración no tiene monto por pagar (el total neto es cero o a favor); el saldo a favor se compensa fuera del ERP"}
 HTTP 409
-GET /contabilidad/d105 200
-GET /contabilidad/asientos 200
+```
+Asiento 14 (cuota): DR 2.1.02.004 750 / CR 5.4.01.001 750. Pagar → **409** «La declaración no tiene monto por pagar…»; queda PRESENTADA; el panel muestra `saldoAFavor = {iva 0.00, renta 750.00, neto 750.00}` y sin acciones. El saldo deudor de 750 queda en 2.1.02.004 (sin compensación automática):
+```
++------------+---------+---------+--------------+
+| codigo     | debe    | haber   | saldo_deudor |
++------------+---------+---------+--------------+
+| 1.1.01.001 |    0.00 | 1035.00 |     -1035.00 |
+| 2.1.02.003 |  960.00 |  960.00 |         0.00 |
+| 2.1.02.004 | 1625.00 |  875.00 |       750.00 |
+| 5.1.03.001 |  560.00 |  400.00 |       160.00 |
+| 5.4.01.001 |  875.00 |  750.00 |       125.00 |
++------------+---------+---------+--------------+
 ```
 
-Ya vistos: presentar sobre PRESENTADA y sobre PAGADA → 409; pagar sobre CALCULADA → 409.
-
-### 9. Reportes
-
+### 10. Reportes
 ```
+Reportes
 GET /contabilidad/reportes/estado-resultados?fechaInicio=2027-01-01&fechaFin=2027-04-30 200
-5.1.03.001 Cuota del régimen simplificado (IVA) ₡560.00
-5.4.01.001 Impuesto sobre la renta (régimen simplificado) ₡296.00
-GET /contabilidad/reportes/balance-general?fecha=2027-04-30 200
+5.1.03.001 Cuota del régimen simplificado (IVA) ₡160.00
+5.4.01.001 Impuesto sobre la renta (régimen simplificado) ₡125.00
+GET /contabilidad/d105 200
 ```
-
-El Estado de Resultados muestra 5.1.03.001 y 5.4.01.001 con sus acumulados (560 y 296). El Balance General (2027-04-30) responde 200; las cuentas 2.1.02.003/004 tienen saldo cero y no aparecen.
+El Estado de Resultados refleja el neto acumulado final (IVA 160 = 481+79−400; renta 125 = 262+34+579−750).
 
 ## Desviaciones / observaciones
-
-- Ningún error de la implementación. La única falla (V70 sobre catálogo vacío) es la guarda esperada de la migración; se resolvió sembrando el catálogo.
-- La reversión manual de un asiento AUTOMATICO_IMPUESTO se rechaza con HTTP 400 (el controlador de Contabilidad mapea la excepción de validación a 400), con el mensaje exigido.
-- No se ejercieron en el smoke: recalcular, anular, saldo a favor ni modo CENTIMOS (cubiertos por pruebas automáticas).
+- Ningún fallo de la implementación. Diferencias de procedimiento: usuario ADMIN por defecto del jar de `prod` (borrado, ver arriba).
+- No se ejercieron en el smoke: recalcular, anular declaración, modo CENTIMOS (cubiertos por pruebas automáticas).
 
 ## Docker antes y después
 
-Antes (`docker ps -a --format '{{.Names}}'`): unifi-network-application, unifi-db, redis, rabbitmq, mongo-express, mongodb, omarchy-windows, pgadmin, postgres. Volúmenes: 42b8c438…, api_redis-data, e42349ab…, mongodb_mongodb_data, postgres_pgadmin_data, postgres_postgres_data, rabbitmq_rabbitmq_data, redis_redis_data.
-
-Después: ver el final de este archivo (se completa tras `docker rm -f t072-mysql`).
-
+Antes y después idénticos (`docker ps -a --format '{{.Names}}'` y `docker volume ls -q`):
 ```
-docker ps -a --format '{{.Names}}':
 unifi-network-application unifi-db redis rabbitmq mongo-express mongodb omarchy-windows pgadmin postgres 
-docker volume ls -q:
 42b8c43865d78962043e6d669da50d13ec39806c1a3ef6bc0436ea446abb4df5 api_redis-data e42349ab7383632e700a07da9350f1853699a7da410da8f1161a97e3b8d421a6 mongodb_mongodb_data postgres_pgadmin_data postgres_postgres_data rabbitmq_rabbitmq_data redis_redis_data 
 ```
-
-Idéntico al inicial; `t072-mysql` eliminado por su nombre exacto, app detenida, directorio temporal propio borrado.
+Contenedor `t072-mysql` eliminado por su nombre exacto; app detenida; temporal propio borrado.
