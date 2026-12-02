@@ -121,3 +121,30 @@ crédito de proveedor (P-135); el tope anual (ADR-072).
 2. **Contador:** ¿el gasto se reconoce con la cuota redondeada a colones (recomendado) o con la exacta y la diferencia aparte?
 3. **Usuario:** ¿el pago sale normalmente de banco o de Caja General? (define el valor por defecto de la pantalla).
 4. **Usuario:** ¿se acepta el bloqueo del cierre mensual del §3?
+
+
+## Adenda 2026-12-01 — respuestas a §10 (prevalece sobre §4, §5 y §7.1 donde difieran)
+
+**1. Renta separada, también en el pasivo.**
+- La cuota de IVA del RTS es un gasto de operación (5.1.03.001). La cuota de renta es impuesto sobre la renta del periodo y se presenta después de la utilidad antes de impuestos (5.4.01.001). Juntarlas subestima la utilidad operativa y oculta cuánto se pagó de renta.
+- El pasivo también se separa:
+
+| Código | Nombre | Clave |
+|---|---|---|
+| 2.1.02.003 | IVA del régimen simplificado por pagar | `RTS_IVA_POR_PAGAR` |
+| 2.1.02.004 | Impuesto sobre la renta del régimen simplificado por pagar | `RTS_RENTA_POR_PAGAR` |
+
+  Asiento de la cuota: `DR 5.1.03.001 / CR 2.1.02.003` por el IVA y `DR 5.4.01.001 / CR 2.1.02.004` por la renta, en un mismo asiento. El pago (un solo movimiento de dinero) debita las dos cuentas de pasivo. Una rectificativa genera la diferencia de cada impuesto por separado.
+- **Grupo 5.4:** se usa 5.4 «Impuesto sobre la renta» con 5.4.01.001 como subcuenta solo si 5.4 está libre. La tarea lo verifica en las migraciones y, con autorización, en el catálogo de producción (SELECT de código, nombre y tipo). Lo mismo para 2.1.02.004 y 5.1.03/5.1.03.001. Si alguno está ocupado, la migración falla y se elige otro código antes de seguir.
+- Nota NIC 12 / sección 29 de la NIIF para PYMES: la renta del RTS se calcula sobre compras, no sobre utilidades, y un criterio estricto podría presentarla como gasto de operación. Con la cuenta separada esa decisión queda en la presentación de los estados financieros y no en el registro.
+
+**2. El asiento registra exactamente el monto declarado y pagado.**
+- El cálculo usa **precisión completa** por categoría (computable × factor) y el sistema guarda ese detalle sin redondear (`declaracion_rts_categoria`).
+- Se redondea **una sola vez**, en el total de cada impuesto (cuota IVA y renta por separado), como en el formulario. Nunca por línea ni por categoría.
+- **Cambio en T-070:** hoy la cuota se redondea a 2 decimales por categoría y la cuota total a colones. Se reemplaza por: cuota IVA = redondeo(Σ categorías a precisión completa); renta = redondeo(factor × computable); total = cuota IVA + renta (ya redondeadas). Los montos por línea en CRC siguen a 2 decimales (son montos de comprobante).
+- La regla de redondeo es un **parámetro del tramo** (`redondeo`: `COLONES` o `CENTIMOS`), sin valor por defecto. En el primer trimestre se verifica en TRIBU-CR si el formulario acepta decimales (P-149); si los acepta, el tramo usa `CENTIMOS` y no se redondea a colones.
+- La diferencia entre el cálculo exacto y el declarado no lleva asiento propio: el gasto es el monto que se paga.
+
+**3. Pago:** cuenta de origen por defecto **1.1.01.001 Caja General**, editable (banco).
+
+**4. Bloqueo del cierre mensual (§3):** aceptado tal como está.
