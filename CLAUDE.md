@@ -6,7 +6,7 @@ Decisions, pending items and tasks live in `ratifact`; on a contradiction with a
 accepted decision wins.
 Test command (from the repository root): `./mvnw test`
 
-Contexto general, estructura y comandos: ver `agents.md`. Comando de pruebas: `./mvnw test`.
+Contexto general, estructura y comandos: ver `AGENTS.md`. Comando de pruebas: `./mvnw test`.
 
 ## Reglas de ejecución
 
