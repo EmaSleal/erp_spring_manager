@@ -88,3 +88,9 @@ env -i PATH="$PATH" HOME="$HOME" \
 ```
 
 Al terminar, borrar `$S` (directorio temporal propio).
+
+## Trinquete de tamaño de archivos (ADR-090, T-074)
+
+Cada tarea corre `./mvnw test -Dtest=EstructuraArchivosTest`. La línea base `src/test/resources/estructura/linea-base.tsv`
+nunca se edita para agregar filas o subir valores (solo baja o se quitan filas). Si un archivo se pasa del límite, la
+lógica nueva va en otro archivo o se compensa dentro del mismo.

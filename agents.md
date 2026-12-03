@@ -120,3 +120,8 @@ Archivo generado automáticamente para facilitar la interacción del agente con 
 - Este archivo debe usarse como guía rápida; no sustituye a políticas internas ni a revisiones humanas.
 - El agente debe siempre abrir y revisar los archivos relevantes (`src/**`, `docs/**`, `pom.xml`) antes de actuar.
 
+
+## Trinquete de tamaño de archivos (ADR-090, T-074)
+- Cada tarea debe correr `./mvnw test -Dtest=EstructuraArchivosTest`.
+- La línea base `src/test/resources/estructura/linea-base.tsv` (archivos de `src/main` con más de 500 líneas) nunca se edita para agregar filas o subir valores; solo se actualiza a la baja o se quitan filas.
+- Si un archivo se pasa del límite (valor de la línea base + 50, o 550 si no está en ella), la lógica nueva va en otro archivo o se compensa dentro del mismo.
