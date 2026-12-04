@@ -141,6 +141,20 @@ class FacturaPdfBloquesPdfTest {
 
         assertThat(t).contains("Identificación:").contains("Lugar de la venta").contains("Titulo RTS")
                 .contains("Leyenda RTS").doesNotContain("%IVA").doesNotContain("IVA:");
+        assertThat(ocurrencias(t, "Moneda")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("criterio 18: «Moneda» aparece una sola vez (en Datos del documento)")
+    void monedaUnaVez() throws Exception {
+        String t = pdf(factura(4, "Cliente", 1));
+
+        assertThat(ocurrencias(t, "Moneda")).isEqualTo(1);
+        assertThat(t).doesNotContain("Moneda:" + " Colones\nPágina");
+    }
+
+    private static int ocurrencias(String texto, String buscado) {
+        return texto.split(java.util.regex.Pattern.quote(buscado), -1).length - 1;
     }
 
     @Test
@@ -172,6 +186,7 @@ class FacturaPdfBloquesPdfTest {
 
         assertThat(t).contains("Emisor").contains("Receptor").contains("Datos del documento")
                 .contains("Fecha de emisión: 01-12-2026 16:45").doesNotContain("Fecha de entrega").contains("Referencia");
+        assertThat(ocurrencias(t, "Moneda")).isEqualTo(1);
     }
 
     // ─── helpers ──────────────────────────────────────────────────────────────

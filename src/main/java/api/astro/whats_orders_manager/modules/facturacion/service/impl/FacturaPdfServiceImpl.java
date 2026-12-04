@@ -512,7 +512,6 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
         BigDecimal total = d.total() != null ? d.total() : BigDecimal.ZERO;
 
         String prefix = resolvePrefix(d.moneda());
-        String monedaLabel = resolveMonedaLabel(d.moneda());
 
         float[] totCols = {1f, 1f};
         Table totTable = new Table(UnitValue.createPercentArray(totCols)).useAllAvailableWidth();
@@ -523,7 +522,6 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
             addTotalRow(totTable, "IVA:", prefix + String.format("%,.2f", iva), false);
         }
         addTotalRow(totTable, "Total", prefix + String.format("%,.2f", total), true);
-        addTotalRow(totTable, "Moneda:", monedaLabel, false);
         rightCell.add(totTable);
         footer.addCell(rightCell);
 

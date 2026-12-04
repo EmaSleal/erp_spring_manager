@@ -217,7 +217,6 @@ class FacturaPdfRegimenSimplificadoTest {
             "Neto ¢100.00\n" +
             "IVA: ¢13.00\n" +
             "Total ¢113.00\n" +
-            "Moneda: Colones\n" +
             "Página 1 de 1\n";
     // texto extraído del PDF GENERAL antes de T-059 (mismo constructor de la fixture, sin textos del RTS)
 
