@@ -422,24 +422,44 @@ public class ComprobanteElectronicoServiceImpl implements ComprobanteElectronico
     
     @Override
     @Transactional(readOnly = true)
-    public Optional<ComprobanteElectronicoDTO> obtenerPorFactura(Long facturaId) {
-        return repository.findByFacturaId(facturaId).map(mapper::toDTO);
+    public List<ComprobanteElectronicoDTO> obtenerPorFactura(Long facturaId) {
+        if (facturaId == null || facturaId < Integer.MIN_VALUE || facturaId > Integer.MAX_VALUE) {
+            return List.of();
+        }
+        List<ComprobanteElectronico> comprobantes = repository.findByFacturaId(facturaId.intValue());
+        if (comprobantes.isEmpty()) {
+            return List.of();
+        }
+        Optional<AmbienteHacienda> activo = ambienteGuard != null ? ambienteGuard.ambienteActivo() : Optional.empty();
+        return comprobantes.stream().map(c -> mapper.toDTO(c, activo)).toList();
     }
-    
+
     @Override
     @Transactional(readOnly = true)
     public List<ComprobanteElectronicoDTO> listarPorEmpresa(Integer empresaId, int page, int size) {
-        List<Object[]> results = repository.findAllByEmpresaIdAsDTO(empresaId, page, size);
+        if (size <= 0) {
+            return List.of();
+        }
+        List<Object[]> results = repository.buscarFiltrados(
+            empresaId, null, null, null,
+            org.springframework.data.domain.PageRequest.of(Math.max(page, 0), size)
+        ).getContent();
         return convertirResultadosADTO(results);
     }
-    
+
     @Override
     @Transactional(readOnly = true)
     public List<ComprobanteElectronicoDTO> listarPorEstado(Integer empresaId, EstadoComprobante estado, int page, int size) {
-        List<Object[]> results = repository.findByEmpresaIdAndEstadoAsDTO(empresaId, estado.name(), page, size);
+        if (size <= 0) {
+            return List.of();
+        }
+        List<Object[]> results = repository.buscarFiltrados(
+            empresaId, estado, null, null,
+            org.springframework.data.domain.PageRequest.of(Math.max(page, 0), size)
+        ).getContent();
         return convertirResultadosADTO(results);
     }
-    
+
     @Override
     @Transactional(readOnly = true)
     public PaginaComprobantes listarFiltrado(Integer empresaId, EstadoComprobante estado, Boolean vigente,
@@ -447,31 +467,26 @@ public class ComprobanteElectronicoServiceImpl implements ComprobanteElectronico
         int tamano = Math.min(Math.max(size, 1), 500);
         org.springframework.data.domain.Page<Object[]> pagina = repository.buscarFiltrados(empresaId, estado, vigente,
             ambiente, org.springframework.data.domain.PageRequest.of(Math.max(page, 0), tamano));
-        // Mismas columnas que los SP de listado, para armar el DTO con el mismo código
-        List<Object[]> filas = pagina.getContent().stream().map(f -> new Object[]{f[0], f[1], f[2],
-            ((TipoComprobanteElectronico) f[3]).name(),
-            f[4] != null ? java.sql.Timestamp.valueOf((LocalDateTime) f[4]) : null,
-            ((EstadoComprobante) f[5]).name(), f[6], f[7], f[8], f[9], f[10], f[11]}).toList();
-        return new PaginaComprobantes(convertirResultadosADTO(filas), pagina.getTotalElements());
+        return new PaginaComprobantes(convertirResultadosADTO(pagina.getContent()), pagina.getTotalElements());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ComprobanteElectronicoDTO> listarPorRangoFechas(Integer empresaId, LocalDateTime fechaInicio, LocalDateTime fechaFin, int page, int size) {
-        List<Object[]> results = repository.findByEmpresaIdAndFechaEmisionBetweenAsDTO(empresaId, fechaInicio, fechaFin, page, size);
+        if (size <= 0) {
+            return List.of();
+        }
+        List<Object[]> results = repository.findByEmpresaIdAndFechaEmisionBetweenAsDTO(
+            empresaId, fechaInicio, fechaFin,
+            org.springframework.data.domain.PageRequest.of(Math.max(page, 0), size)
+        );
         return convertirResultadosADTO(results);
     }
-    
+
     @Override
     @Transactional(readOnly = true)
     public List<ComprobanteElectronico> obtenerPendientesEnvio() {
-        List<Object[]> results = repository.findPendientesEnvio();
-        // Convertir Object[] a entities usando IDs y luego cargar las entities completas
-        return results.stream()
-            .map(row -> repository.findById(((Number) row[0]).longValue()))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
-            .collect(java.util.stream.Collectors.toList());
+        return repository.findPendientesEnvio(org.springframework.data.domain.PageRequest.of(0, 100));
     }
     
     @Override
@@ -934,7 +949,7 @@ public class ComprobanteElectronicoServiceImpl implements ComprobanteElectronico
     @Override
     @Transactional(readOnly = true)
     public long contarPorEstado(Integer empresaId, EstadoComprobante estado) {
-        return repository.countByEmpresaIdAndEstado(empresaId, estado.name());
+        return repository.countByEmpresaIdAndEstado(empresaId, estado);
     }
     
     @Override
@@ -1027,30 +1042,36 @@ public class ComprobanteElectronicoServiceImpl implements ComprobanteElectronico
     }
     
     /**
-     * Convierte resultados de SP (Object[]) a DTOs.
-     * JDBC retorna java.sql.Timestamp para DATETIME y Number para INT/TINYINT —
-     * nunca castear directamente a LocalDateTime, Integer o Boolean.
+     * Convierte proyecciones de listado (Object[]) a DTOs.
      */
     private List<ComprobanteElectronicoDTO> convertirResultadosADTO(List<Object[]> results) {
         List<ComprobanteElectronicoDTO> lista = results.stream()
-            .map(row -> ComprobanteElectronicoDTO.builder()
-                .id(((Number) row[0]).longValue())
-                .claveNumerica((String) row[1])
-                .consecutivo((String) row[2])
-                .tipoComprobante(TipoComprobanteElectronico.valueOf((String) row[3]))
-                .fechaEmision(row[4] != null ? ((java.sql.Timestamp) row[4]).toLocalDateTime() : null)
-                .estado(EstadoComprobante.valueOf((String) row[5]))
-                .facturaId(row[6] != null ? ((Number) row[6]).longValue() : null)
-                .empresaId(((Number) row[7]).longValue())
-                .codigoRespuesta((String) row[8])
-                .mensajeRespuesta((String) row[9])
-                .intentosEnvio(row[10] != null ? ((Number) row[10]).intValue() : 0)
-                .enviadoEmail(row[11] instanceof Boolean b ? b : row[11] instanceof Number n && n.intValue() != 0)
-                // Acción "Consultar estado en Hacienda" del listado (ADR-031 §4)
-                .consultableEnHacienda(CONSULTABLES_A_MANO.contains(EstadoComprobante.valueOf((String) row[5])))
-                // T-040 (P-086): acción «Reenviar» del listado, calculada aquí porque el SP no la trae
-                .puedeReenviar(EstadoComprobante.valueOf((String) row[5]).esReenviable())
-                .build())
+            .map(row -> {
+                TipoComprobanteElectronico tipo = row[3] instanceof TipoComprobanteElectronico t
+                    ? t : TipoComprobanteElectronico.valueOf((String) row[3]);
+                LocalDateTime fechaEmision = row[4] instanceof LocalDateTime ldt
+                    ? ldt : row[4] != null ? ((java.sql.Timestamp) row[4]).toLocalDateTime() : null;
+                EstadoComprobante estado = row[5] instanceof EstadoComprobante e
+                    ? e : EstadoComprobante.valueOf((String) row[5]);
+                return ComprobanteElectronicoDTO.builder()
+                    .id(((Number) row[0]).longValue())
+                    .claveNumerica((String) row[1])
+                    .consecutivo((String) row[2])
+                    .tipoComprobante(tipo)
+                    .fechaEmision(fechaEmision)
+                    .estado(estado)
+                    .facturaId(row[6] != null ? ((Number) row[6]).longValue() : null)
+                    .empresaId(((Number) row[7]).longValue())
+                    .codigoRespuesta((String) row[8])
+                    .mensajeRespuesta((String) row[9])
+                    .intentosEnvio(row[10] != null ? ((Number) row[10]).intValue() : 0)
+                    .enviadoEmail(row[11] instanceof Boolean b ? b : row[11] instanceof Number n && n.intValue() != 0)
+                    // Acción "Consultar estado en Hacienda" del listado (ADR-031 §4)
+                    .consultableEnHacienda(CONSULTABLES_A_MANO.contains(estado))
+                    // T-040 (P-086): acción «Reenviar» del listado
+                    .puedeReenviar(estado.esReenviable())
+                    .build();
+            })
             .collect(java.util.stream.Collectors.toList());
         // T-037: el SP no trae fecha_envio; el listado la necesita para «Enviando…» (ENVIO_INCIERTO de < 2 min)
         List<Long> inciertos = lista.stream()
