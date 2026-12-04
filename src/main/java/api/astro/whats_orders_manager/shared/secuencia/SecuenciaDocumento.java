@@ -41,6 +41,13 @@ public class SecuenciaDocumento {
         return ultimo;
     }
 
+    /** Adelanta la secuencia hasta {@code nuevoUltimo} si es mayor (nunca retrocede). */
+    void adelantarA(int nuevoUltimo) {
+        if (nuevoUltimo > ultimo) {
+            ultimo = nuevoUltimo;
+        }
+    }
+
     /** Clave compuesta (tipo, anio). */
     @Getter
     @EqualsAndHashCode

@@ -246,9 +246,9 @@ public class PagoServiceImpl implements PagoService {
             }
         }
         
-        // Generar número de pago automáticamente si no está definido
+        // Generar número de pago automáticamente si no está definido (con la fecha propia del pago, ADR-060/ADR-092)
         if (pago.getNumeroPago() == null || pago.getNumeroPago().isEmpty()) {
-            String numeroPago = numeroPagoGenerator.generarNumeroPago();
+            String numeroPago = numeroPagoGenerator.generarNumeroPago(pago.getFechaPago().toLocalDate());
             pago.setNumeroPago(numeroPago);
             log.debug("Número de pago generado: {}", numeroPago);
         } else {

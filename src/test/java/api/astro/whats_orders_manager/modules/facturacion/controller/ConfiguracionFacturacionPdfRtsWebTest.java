@@ -7,6 +7,7 @@ import api.astro.whats_orders_manager.modules.facturacion.service.impl.Configura
 import api.astro.whats_orders_manager.modules.seguridad.security.ApiSecurityErrorHandler;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioActividadService;
 import api.astro.whats_orders_manager.modules.seguridad.service.UsuarioService;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,7 @@ class ConfiguracionFacturacionPdfRtsWebTest {
     }
 
     @MockitoBean private ConfiguracionFacturacionRepository repositorio;
+    @MockitoBean private SecuenciaService secuenciaService;
     @MockitoBean private UsuarioActividadService usuarioActividadService;
     @MockitoBean private UsuarioService usuarioService;
     @MockitoBean private ProvinciaCostaRicaRepository provinciaRepository;

@@ -165,6 +165,24 @@ class SecuenciaServiceJpaTest {
         }
     }
 
+    @Test
+    @DisplayName("T-077: ultimoActual lee sin avanzar y adelantarA solo avanza, nunca retrocede")
+    void ultimoActualYAdelantarA() {
+        assertThat(secuencias.ultimoActual("FAC", 0)).isZero();
+
+        Integer adelantado = tx.execute(s -> secuencias.adelantarA("FAC", 0, 40));
+        assertThat(adelantado).isEqualTo(40);
+        assertThat(secuencias.ultimoActual("FAC", 0)).isEqualTo(40);
+        Integer siguiente = tx.execute(s -> secuencias.siguiente("FAC", 0));
+        assertThat(siguiente).isEqualTo(41);
+        assertThat(secuencias.ultimoActual("FAC", 0)).isEqualTo(41);
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(s -> secuencias.adelantarA("FAC", 0, 40)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("41");
+        assertThat(secuencias.ultimoActual("FAC", 0)).isEqualTo(41);
+    }
+
     private int ultimo(String tipo, int anio) {
         return jdbc.queryForObject("SELECT ultimo FROM secuencias_documento WHERE tipo = ? AND anio = ?",
             Integer.class, tipo, anio);
