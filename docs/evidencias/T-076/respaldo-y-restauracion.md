@@ -1,4 +1,4 @@
-# T-076 — Evidencia de despliegue en `astro-prod` y prueba de restauración real (criterios 7, 9 y 10)
+# T-076 — Evidencia de despliegue en `astro-prod`, Dokploy y prueba de restauración real (criterios 7–10)
 
 Fecha: 2026-12-04. Ejecutado con autorización explícita del usuario. Sin secretos ni datos personales; nunca se ejecutó `SELECT *` sobre `configuracion_hacienda` ni `configuracion_email`.
 
@@ -54,16 +54,16 @@ Protocolo de `CLAUDE.md` e informe P-156 §3.2:
      - `PUT /lineas-factura/actualizar` (1 línea × ₡1 130,00 al 13 %): `HTTP 200`, `{"idFactura":18,"moneda":"CRC","subtotal":1000.00,"igv":130.00,"total":1130.00,"lineas":1}`.
 - **Limpieza:** Proceso Java detenido, contenedores desechables (`t076-restore-mysql`, `t076-restore-age`) eliminados con `docker rm -f` y archivos temporales borrados; estado de Docker y del repositorio verificado limpio.
 
-## 4. Pendiente en Dokploy (criterio 8)
+## 4. Respaldo de `certificados_data` en Dokploy (criterio 8)
 
-Dokploy en `astro-prod` no tiene API keys generadas (`apikey` = 0 filas), por lo que no se creó el respaldo de volumen `erp-certificados` escribiendo directamente en su base interna. Queda pendiente darlo de alta desde la interfaz web de Dokploy (o con un API key de Dokploy) con los valores exactos:
-
-- **Name:** `erp-certificados`
-- **Volume Name:** `erpspringmanagementprod-app-kt7fqn_certificados_data`
-- **Destination:** `pve2_garage` (`erp-backups`)
-- **Prefix:** `erp/certificados`
-- **Service Name:** `app` (compose `APP`)
-- **Cron Expression:** `30 3 * * *`
-- **Keep Latest Count:** `14` (igual que `erp-sellos`)
-- **Turn Off Container:** desactivado (`false`)
-- Ejecutar **Run Manually** y comprobar `done` + archivo `.tar` en `erp/certificados/`.
+- **Configuración verificada en Dokploy (`volume_backup`):**
+  - `name`: `erp-certificados`
+  - `volumeName`: `erpspringmanagementprod-app-kt7fqn_certificados_data`
+  - `destination`: `pve2_garage` (`erp-backups`)
+  - `prefix`: `erp/certificados`
+  - `cronExpression`: `30 3 * * *`
+  - `keepLatestCount`: `14` (misma retención que `erp-sellos`)
+  - `enabled`: `true`, `turnOff`: `false`
+- **Ejecución manual verificada:**
+  - Deployment `rvhhaFvd4iz9LSZCvQl7y` (`2026-12-04T20:18:06.923Z`): `status = done` (`Volume backup done`, `Upload to S3 done`, `Local backup file cleaned up`).
+  - Objeto confirmado en `pve2_garage`: `erp-backups/erpspringmanagementprod-app-kt7fqn_app/erp/certificados/erpspringmanagementprod-app-kt7fqn_certificados_data-2026-12-04T20-18-06-927Z.tar` (`20480` bytes, contiene los 2 archivos `.p12` del volumen).
