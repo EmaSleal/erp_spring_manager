@@ -142,19 +142,12 @@ public class FacturaServiceImpl implements FacturaService {
     public Factura save(Factura factura) {
         log.debug("Guardando nueva factura");
         
-        // Obtener configuración de facturación
+        // Obtener configuración de facturación (garantiza que exista antes de numerar)
         ConfiguracionFacturacion config = configuracionFacturacionService.getOrCreateConfiguracion();
-        log.debug("Configuración de facturación obtenida: Serie={}, Número={}", 
-                config.getSerieFactura(), config.getNumeroActual());
-        
-        // ✅ MODIFICADO: Solo generar si no viene del formulario
+
+        // T-077 (ADR-092/093): el número interno sale de secuencias_documento con bloqueo de fila en esta transacción
         if (factura.getNumeroFactura() == null || factura.getNumeroFactura().trim().isEmpty()) {
-            String numeroFactura = config.generarNumeroFactura();
-            while (facturaRepository.existsByNumeroFactura(numeroFactura)) {
-                log.warn("El número de factura {} ya existe. Se sincronizará el contador y se intentará nuevamente.", numeroFactura);
-                config.incrementarNumero();
-                numeroFactura = config.generarNumeroFactura();
-            }
+            String numeroFactura = configuracionFacturacionService.generarSiguienteNumeroFactura();
             factura.setNumeroFactura(numeroFactura);
             log.info("Número de factura generado automáticamente: {}", numeroFactura);
         } else {
@@ -267,16 +260,6 @@ public class FacturaServiceImpl implements FacturaService {
             asientoContableService.sincronizarAsientoVenta(facturaGuardada);
         }
 
-        // Incrementar el contador solo al crear (no en updates)
-        if (isNew) {
-            try {
-                configuracionFacturacionService.incrementarNumeroFactura();
-                log.debug("Contador de factura incrementado. Próximo: {}", config.getNumeroActual() + 1);
-            } catch (Exception e) {
-                log.error("Error al incrementar número de factura: {}", e.getMessage());
-            }
-        }
-        
         // ✅ NUEVO: Publicar evento de factura generada
         publicarEventoFacturaGenerada(facturaGuardada);
 
@@ -368,7 +351,7 @@ public class FacturaServiceImpl implements FacturaService {
     @Transactional(readOnly = true)
     public String getPreviewNumeroFactura() {
         log.debug("Generando preview de número de factura");
-        return configuracionFacturacionService.generarSiguienteNumeroFactura();
+        return configuracionFacturacionService.obtenerPreviewNumeroFactura();
     }
     
     /**

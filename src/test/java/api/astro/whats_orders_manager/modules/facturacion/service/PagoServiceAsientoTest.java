@@ -151,7 +151,7 @@ class PagoServiceAsientoTest {
         cliente.setIdCliente(1);
         cliente.setNombre("Cliente Prueba");
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
-        when(numeroPagoGenerator.generarNumeroPago()).thenReturn("PAG-20261010-0001");
+        when(numeroPagoGenerator.generarNumeroPago(any(LocalDate.class))).thenReturn("PAG-20261010-0001");
         when(pagoRepository.save(any(Pago.class))).thenAnswer(inv -> {
             Pago p = inv.getArgument(0);
             if (p.getIdPago() == null) {

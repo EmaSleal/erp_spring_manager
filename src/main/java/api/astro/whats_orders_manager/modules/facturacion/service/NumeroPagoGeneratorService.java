@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
@@ -25,28 +26,30 @@ import java.time.format.DateTimeFormatter;
 public class NumeroPagoGeneratorService {
     
     private final NumeracionDocumentos numeracion;
+    private final Clock clock;
     
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("yyyyMMdd");
     
     /**
-     * Genera el siguiente número de pago disponible para la fecha actual.
+     * Genera el siguiente número de pago disponible para la fecha actual según el {@link Clock} inyectado (ADR-060).
      * Formato: PAG-YYYYMMDD-NNNN
      * 
      * @return Número de pago único
      */
     public String generarNumeroPago() {
-        return generarNumeroPago(LocalDate.now());
+        return generarNumeroPago(LocalDate.now(clock));
     }
     
     /**
      * Genera el siguiente número de pago disponible para una fecha específica.
      * Formato: PAG-YYYYMMDD-NNNN
      * 
-     * @param fecha Fecha para la cual generar el número
+     * @param fecha Fecha para la cual generar el número (si es null se usa la fecha actual del {@link Clock})
      * @return Número de pago único
      */
     public String generarNumeroPago(LocalDate fecha) {
-        String numeroPago = numeracion.pagoCliente(fecha);
+        LocalDate fechaEfectiva = fecha != null ? fecha : LocalDate.now(clock);
+        String numeroPago = numeracion.pagoCliente(fechaEfectiva);
         log.debug("Número de pago generado: {}", numeroPago);
         return numeroPago;
     }

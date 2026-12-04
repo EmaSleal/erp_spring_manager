@@ -71,25 +71,29 @@ public interface ConfiguracionFacturacionService {
     ConfiguracionFacturacion update(ConfiguracionFacturacion configuracion);
     
     /**
-     * Genera el siguiente número de factura basado en la configuración activa.
-     * Formatea el número según el template configurado.
-     * 
-     * Ejemplo: Si serie="F001", numeroActual=5, formatoNumero="{serie}-{numero}"
-     *          Resultado: "F001-00005"
-     * 
+     * Genera el siguiente número de factura consumiendo la secuencia bloqueada ({@code secuencias_documento}) dentro
+     * de la transacción de la factura y formateándolo con la configuración activa.
+     *
+     * Ejemplo: Si serie="FA", siguiente consecutivo=41, formatoNumero="{serie}-{numero}"
+     *          Resultado: "FA-00041"
+     *
      * @return Número de factura formateado
      * @throws IllegalStateException si no existe configuración activa
      */
     String generarSiguienteNumeroFactura();
-    
+
     /**
-     * Incrementa el contador de números de factura después de crear una factura.
-     * Este método debe llamarse DESPUÉS de guardar exitosamente una factura
-     * para evitar saltos en la numeración.
-     * 
-     * @return Configuración actualizada con nuevo número actual
-     * @throws IllegalStateException si no existe configuración activa
+     * Devuelve una vista previa del próximo número de factura sin avanzar la secuencia.
+     *
+     * @return Próximo número de factura formateado
      */
+    String obtenerPreviewNumeroFactura();
+
+    /**
+     * @deprecated T-077 (ADR-092/093): la secuencia avanza atómicamente en {@link #generarSiguienteNumeroFactura()}
+     *             dentro de la transacción de la factura; este método ya no incrementa {@code numeroActual}.
+     */
+    @Deprecated
     ConfiguracionFacturacion incrementarNumeroFactura();
     
     /**

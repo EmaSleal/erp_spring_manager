@@ -27,6 +27,9 @@ public class NumeracionDocumentos {
     public static final String TIPO_PAGO_PROVEEDOR = "PP";
     public static final String TIPO_ORDEN_COMPRA = "OC";
     public static final String PREFIJO_PAGO_CLIENTE = "PAG-";
+    /** Secuencia interna de facturas (T-077, ADR-092/093): continua, sin reinicio anual ({@link #ANIO_CONTINUO}). */
+    public static final String TIPO_FACTURA_INTERNA = "FAC";
+    public static final int ANIO_CONTINUO = 0;
 
     private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("yyyyMMdd");
 

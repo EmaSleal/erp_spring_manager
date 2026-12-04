@@ -35,6 +35,7 @@ class ConsultaDocumentosPorFechaJpaTest {
 
     @Autowired private ConsultaDocumentosPorFecha consulta;
     @Autowired private JdbcTemplate jdbc;
+    private int seqFactura;
 
     @BeforeEach
     void setUp() {
@@ -50,8 +51,8 @@ class ConsultaDocumentosPorFechaJpaTest {
     }
 
     private void factura(String creada, String contable) {
-        jdbc.update("INSERT INTO factura (id_cliente, anulada, monto_acreditado, acreditada_totalmente, create_date, fecha_contable, regimen_emisor) "
-                + "VALUES (1, FALSE, 0, FALSE, " + creada + ", " + contable + ", 'GENERAL')");
+        jdbc.update("INSERT INTO factura (id_cliente, numero_factura, anulada, monto_acreditado, acreditada_totalmente, create_date, fecha_contable, regimen_emisor) "
+                + "VALUES (1, 'F-" + (++seqFactura) + "', FALSE, 0, FALSE, " + creada + ", " + contable + ", 'GENERAL')");
     }
 
     private void nota(String emision, String contable) {

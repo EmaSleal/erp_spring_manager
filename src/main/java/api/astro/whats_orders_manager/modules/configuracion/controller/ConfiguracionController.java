@@ -124,7 +124,7 @@ public class ConfiguracionController {
         ConfiguracionFacturacion configuracion = configuracionFacturacionService.getOrCreateConfiguracion();
         model.addAttribute("configuracion", configuracion);
 
-        String previewNumero = configuracion.generarNumeroFactura();
+        String previewNumero = configuracion.formatearNumeroFactura(configuracion.getNumeroActual());
         model.addAttribute("previewNumero", previewNumero);
 
         ConfiguracionNotificaciones configuracionNotif = configuracionNotificacionesService.getOrCreateConfiguracion();
