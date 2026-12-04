@@ -1,6 +1,5 @@
 package api.astro.whats_orders_manager.modules.facturacion.electronica.repository;
 
-import api.astro.whats_orders_manager.modules.facturacion.electronica.dto.ComprobanteElectronicoDTO;
 import api.astro.whats_orders_manager.modules.facturacion.electronica.enums.AmbienteHacienda;
 import api.astro.whats_orders_manager.modules.facturacion.electronica.enums.EstadoComprobante;
 import api.astro.whats_orders_manager.modules.facturacion.electronica.enums.TipoComprobanteElectronico;
@@ -12,7 +11,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.query.Procedure;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -21,73 +19,73 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Repositorio para comprobantes electrónicos usando Stored Procedures.
- * 
+ * Repositorio JPA para comprobantes electrónicos.
+ *
  * @author Sistema ERP
- * @version 1.0
+ * @version 1.1
  * @since Sprint 5 - Fase 3
  */
 @Repository
 public interface ComprobanteElectronicoRepository extends JpaRepository<ComprobanteElectronico, Long> {
-    
+
     /**
-     * Encuentra comprobante por clave numérica.
+     * Encuentra comprobante por clave numérica uniendo con configuracion_empresa y factura opcional
+     * (las notas de crédito/débito tienen factura nula).
      */
-    @Procedure(name = "sp_obtener_comprobante_por_clave")
-    Optional<ComprobanteElectronico> findByClaveNumerica(@Param("p_clave_numerica") String claveNumerica);
-    
+    @Query("SELECT c FROM ComprobanteElectronico c "
+        + "JOIN FETCH c.empresa "
+        + "LEFT JOIN FETCH c.factura "
+        + "WHERE c.claveNumerica = :claveNumerica")
+    Optional<ComprobanteElectronico> findByClaveNumerica(@Param("claveNumerica") String claveNumerica);
+
     /**
-     * Encuentra comprobante por factura.
+     * Encuentra todos los comprobantes de una factura (vigente e historial), ordenados por fecha de emisión
+     * descendente y desempate por id descendente (T-078).
      */
-    @Procedure(name = "sp_obtener_comprobante_por_factura")
-    Optional<ComprobanteElectronico> findByFacturaId(@Param("p_factura_id") Long facturaId);
-    
+    @Query("SELECT c FROM ComprobanteElectronico c "
+        + "JOIN FETCH c.empresa "
+        + "JOIN FETCH c.factura f "
+        + "WHERE f.idFactura = :facturaId "
+        + "ORDER BY c.fechaEmision DESC, c.id DESC")
+    List<ComprobanteElectronico> findByFacturaId(@Param("facturaId") Integer facturaId);
+
     /**
-     * Lista comprobantes de una empresa con paginación usando SP.
+     * Encuentra comprobantes pendientes de envío (estados GENERADO, FIRMADO o ERROR con menos de 3 intentos),
+     * ordenados por fecha de creación ascendente.
      */
-    @Query(value = "CALL sp_listar_comprobantes_por_empresa(:empresaId, :page, :size)", nativeQuery = true)
-    List<Object[]> findAllByEmpresaIdAsDTO(
-        @Param("empresaId") Integer empresaId,
-        @Param("page") int page,
-        @Param("size") int size
-    );
-    
+    @Query("SELECT c FROM ComprobanteElectronico c "
+        + "WHERE c.estado IN ("
+        + "api.astro.whats_orders_manager.modules.facturacion.electronica.enums.EstadoComprobante.GENERADO, "
+        + "api.astro.whats_orders_manager.modules.facturacion.electronica.enums.EstadoComprobante.FIRMADO, "
+        + "api.astro.whats_orders_manager.modules.facturacion.electronica.enums.EstadoComprobante.ERROR) "
+        + "AND c.intentosEnvio < 3 "
+        + "ORDER BY c.createdAt ASC")
+    List<ComprobanteElectronico> findPendientesEnvio(Pageable pageable);
+
     /**
-     * Lista comprobantes por estado usando SP.
+     * Encuentra comprobantes de una empresa por rango de fechas (inclusivo en ambos extremos) con proyección de listado.
      */
-    @Query(value = "CALL sp_listar_comprobantes_por_estado(:empresaId, :estado, :page, :size)", nativeQuery = true)
-    List<Object[]> findByEmpresaIdAndEstadoAsDTO(
-        @Param("empresaId") Integer empresaId,
-        @Param("estado") String estado,
-        @Param("page") int page,
-        @Param("size") int size
-    );
-    
-    /**
-     * Encuentra comprobantes pendientes de envío usando SP.
-     */
-    @Query(value = "CALL sp_listar_comprobantes_pendientes()", nativeQuery = true)
-    List<Object[]> findPendientesEnvio();
-    
-    /**
-     * Encuentra comprobantes por rango de fechas usando SP.
-     */
-    @Query(value = "CALL sp_listar_comprobantes_por_fechas(:empresaId, :fechaInicio, :fechaFin, :page, :size)", nativeQuery = true)
+    @Query("SELECT c.id, c.claveNumerica, c.consecutivo, c.tipoComprobante, c.fechaEmision, c.estado, "
+        + "f.idFactura, e.idConfiguracion, c.codigoRespuesta, c.mensajeRespuesta, c.intentosEnvio, "
+        + "c.enviadoEmail FROM ComprobanteElectronico c JOIN c.empresa e LEFT JOIN c.factura f "
+        + "WHERE e.idConfiguracion = :empresaId "
+        + "AND c.fechaEmision BETWEEN :fechaInicio AND :fechaFin "
+        + "ORDER BY c.fechaEmision DESC, c.id DESC")
     List<Object[]> findByEmpresaIdAndFechaEmisionBetweenAsDTO(
         @Param("empresaId") Integer empresaId,
         @Param("fechaInicio") LocalDateTime fechaInicio,
         @Param("fechaFin") LocalDateTime fechaFin,
-        @Param("page") int page,
-        @Param("size") int size
+        Pageable pageable
     );
-    
+
     /**
-     * Cuenta comprobantes por estado usando SP.
+     * Cuenta comprobantes de una empresa por estado (incluye vigente e historial).
      */
-    @Query(value = "CALL sp_contar_comprobantes_por_estado(:empresaId, :estado)", nativeQuery = true)
-    Long countByEmpresaIdAndEstado(
-        @Param("empresaId") Integer empresaId, 
-        @Param("estado") String estado
+    @Query("SELECT COUNT(c) FROM ComprobanteElectronico c "
+        + "WHERE c.empresa.idConfiguracion = :empresaId AND c.estado = :estado")
+    long countByEmpresaIdAndEstado(
+        @Param("empresaId") Integer empresaId,
+        @Param("estado") EstadoComprobante estado
     );
     
     /**
@@ -148,11 +146,13 @@ public interface ComprobanteElectronicoRepository extends JpaRepository<Comproba
      * cuando es null; el total y la paginación ya traen el filtro aplicado.
      */
     @Query(value = "SELECT c.id, c.claveNumerica, c.consecutivo, c.tipoComprobante, c.fechaEmision, c.estado, "
-        + "c.factura.idFactura, c.empresa.idConfiguracion, c.codigoRespuesta, c.mensajeRespuesta, c.intentosEnvio, "
-        + "c.enviadoEmail FROM ComprobanteElectronico c WHERE c.empresa.idConfiguracion = :empresaId "
+        + "f.idFactura, e.idConfiguracion, c.codigoRespuesta, c.mensajeRespuesta, c.intentosEnvio, "
+        + "c.enviadoEmail FROM ComprobanteElectronico c JOIN c.empresa e LEFT JOIN c.factura f "
+        + "WHERE e.idConfiguracion = :empresaId "
         + "AND (:estado IS NULL OR c.estado = :estado) AND (:vigente IS NULL OR c.vigente = :vigente) "
         + "AND (:ambiente IS NULL OR c.ambiente = :ambiente) ORDER BY c.fechaEmision DESC, c.id DESC",
-        countQuery = "SELECT COUNT(c) FROM ComprobanteElectronico c WHERE c.empresa.idConfiguracion = :empresaId "
+        countQuery = "SELECT COUNT(c) FROM ComprobanteElectronico c JOIN c.empresa e "
+        + "WHERE e.idConfiguracion = :empresaId "
         + "AND (:estado IS NULL OR c.estado = :estado) AND (:vigente IS NULL OR c.vigente = :vigente) "
         + "AND (:ambiente IS NULL OR c.ambiente = :ambiente)")
     Page<Object[]> buscarFiltrados(@Param("empresaId") Integer empresaId, @Param("estado") EstadoComprobante estado,

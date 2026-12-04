@@ -348,15 +348,14 @@ public class ComprobanteElectronicoController {
     }
     
     /**
-     * Obtiene comprobante de una factura.
-     * GET /api/facturacion/comprobantes/factura/{facturaId}
+     * Obtiene los comprobantes de una factura ordenados por fecha de emisión descendente (desempate por id
+     * descendente). Responde 200 con lista vacía si no tiene comprobantes.
+     * GET /api/facturas/electronica/comprobantes/factura/{facturaId}
      */
     @GetMapping("/factura/{facturaId}")
-    public ResponseEntity<ComprobanteElectronicoDTO> obtenerPorFactura(@PathVariable Long facturaId) {
-        log.info("Obteniendo comprobante de factura {}", facturaId);
-        return comprobanteService.obtenerPorFactura(facturaId)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<List<ComprobanteElectronicoDTO>> obtenerPorFactura(@PathVariable Long facturaId) {
+        log.info("Obteniendo comprobantes de factura {}", facturaId);
+        return ResponseEntity.ok(comprobanteService.obtenerPorFactura(facturaId));
     }
     
     /**
