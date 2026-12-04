@@ -1,0 +1,12 @@
+[Unit]
+Description=Temporizador diario para el respaldo cifrado de MySQL del ERP hacia pve2_garage
+
+[Timer]
+# Fuera de la ventana de respaldos de volúmenes de Dokploy (03:00–03:20 UTC)
+OnCalendar=*-*-* 03:45:00 UTC
+RandomizedDelaySec=120
+Persistent=true
+Unit=erp-mysql-backup.service
+
+[Install]
+WantedBy=timers.target

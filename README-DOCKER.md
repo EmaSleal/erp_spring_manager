@@ -277,22 +277,29 @@ Debe mostrar `healthy` en la columna Status.
 
 ## 📊 Respaldos
 
-### Respaldar Base de Datos
+> **Importante:** Para producción (`astro-prod` → `pve2_garage`), los respaldos diarios cifrados de MySQL, los respaldos de volúmenes y el procedimiento completo de restauración están documentados en [`docs/despliegue/RESPALDO_Y_RESTAURACION.md`](docs/despliegue/RESPALDO_Y_RESTAURACION.md).
+> **Nunca** respaldes el volumen `mysql_data` copiándolo con `tar` en caliente: una copia de archivos InnoDB con MySQL encendido puede quedar corrupta.
 
-```powershell
-# Crear backup
-docker-compose exec mysql mysqldump -u root -ppassword facturas_monrachem > backup_$(date +%Y%m%d).sql
+### Respaldar Base de Datos (manual / local)
 
-# Restaurar backup
-docker-compose exec -T mysql mysql -u root -ppassword facturas_monrachem < backup_20260105.sql
+Usa `database/scripts/backup.sh` (incluye `--single-transaction --routines --triggers --events`, compresión `gzip` y verificación `sha256sum`, sin contraseñas en línea de comandos) o `database/scripts/backup-s3.sh` para respaldo cifrado con `age` hacia S3:
+
+```bash
+# Opción recomendada (local): ver database/README.md
+bash database/scripts/backup.sh --out ~/backups --env-file ~/secrets/db.env
+
+# Equivalente dentro del contenedor MySQL (sin exponer la contraseña en argumentos; incluye rutinas, triggers y eventos)
+docker compose exec -T mysql sh -c '
+  cnf="$(mktemp /tmp/dump.XXXXXX.cnf)"; trap "rm -f \"$cnf\"" EXIT
+  chmod 600 "$cnf"
+  printf "[client]\nuser=root\npassword=\"%s\"\n" "$MYSQL_ROOT_PASSWORD" > "$cnf"
+  mysqldump --defaults-extra-file="$cnf" --single-transaction --routines --triggers --events --set-gtid-purged=OFF facturas_monrachem
+' | gzip -c > "backup_$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 ```
 
-### Respaldar Volúmenes
+### Restaurar Base de Datos
 
-```powershell
-# Crear backup del volumen de MySQL
-docker run --rm -v whats_orders_manager_mysql_data:/data -v ${PWD}:/backup ubuntu tar czf /backup/mysql_data_backup.tar.gz /data
-```
+Para restaurar desde S3 en un contenedor aislado usa `database/scripts/restore-s3.sh` y sigue el protocolo paso a paso de [`docs/despliegue/RESPALDO_Y_RESTAURACION.md`](docs/despliegue/RESPALDO_Y_RESTAURACION.md). Para un volcado local `.sql.gz`, consulta `database/README.md`.
 
 ---
 
