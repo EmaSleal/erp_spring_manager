@@ -125,7 +125,17 @@ Este procedimiento sirve tanto para las pruebas mensuales como para verificar un
      --database facturas_monrachem \
      --latest
    ```
-   *(El script valida la integridad `gzip`, restaura la base y muestra el conteo de tablas, procedimientos y triggers. Se niega a ejecutarse contra `whats_orders_mysql` salvo que se agregue `--allow-production`.)*
+   Si el equipo local no tiene acceso directo a `https://s3.astro-solutions.net` por las reglas de Cloudflare (403), descargar primero el archivo **cifrado** (`.sql.gz.age`) a través de `astro-prod` (la clave privada nunca sale del equipo local) y restaurarlo con `--local-file`:
+   ```bash
+   ssh astro-prod 'sudo bash -c ". /opt/erp-backup/_s3_common.sh; s3_load_env_file /etc/erp-backup/s3.env; s3_require_config; s3_rclone cat \"$(s3_remote_path <archivo.sql.gz.age>)\""' > "$WORK/backup.sql.gz.age"
+   database/scripts/restore-s3.sh \
+     --local-file "$WORK/backup.sql.gz.age" \
+     --age-identity /ruta/local/age-erp-backup.key \
+     --mysql-container erp-restore-test \
+     --database facturas_monrachem
+   rm -f "$WORK/backup.sql.gz.age"
+   ```
+   *(El script valida la integridad `gzip`, restaura la base y muestra el conteo de tablas, procedimientos y triggers. Se niega a ejecutarse contra `whats_orders_mysql` salvo que se agregue `--allow-production`. Nota: en `s3.env` se usa `S3_SIGN_ACCEPT_ENCODING=false` porque Cloudflare reescribe `Accept-Encoding` y rompería la firma SigV4 hacia Garage S3.)*
 
 4. **Arrancar la aplicación completamente aislada (sin red externa, jobs apagados, clave aleatoria):**
    ```bash

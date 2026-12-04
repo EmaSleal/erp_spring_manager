@@ -20,16 +20,16 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 PROD_CONTAINER_NAME="whats_orders_mysql"
 
-USAGE="Uso: $(basename "$0") --s3-env-file <ruta> --age-identity <clave.key> --mysql-container <contenedor> [opciones]
+USAGE="Uso: $(basename "$0") --age-identity <clave.key> --mysql-container <contenedor> [opciones]
 
 Opciones obligatorias:
-  --s3-env-file <ruta>        Archivo KEY=VALUE (permisos 600) con credenciales S3
   --age-identity <ruta>       Archivo de clave privada age (provisto en el momento)
   --mysql-container <nombre>  Contenedor Docker MySQL destino (sin valor por defecto)
 
-Selección de respaldo (una de las dos):
-  --object <archivo>          Nombre del objeto dentro de S3_PREFIX (p. ej. facturas_monrachem_20261204T034500Z.sql.gz.age)
-  --latest                    Selecciona el respaldo más reciente del prefijo para la base indicada
+Origen del respaldo (una de estas opciones):
+  --s3-env-file <ruta> + --object <archivo>  Descarga ese objeto desde S3_PREFIX
+  --s3-env-file <ruta> + --latest            Descarga el respaldo más reciente del prefijo en S3
+  --local-file <ruta>                        Restaura un archivo .sql.gz.age ya descargado localmente (no requiere --s3-env-file)
 
 Opciones adicionales:
   --database <nombre>         Base destino en MySQL (defecto: MYSQL_DATABASE o facturas_monrachem)
@@ -44,6 +44,7 @@ TARGET_CONTAINER=""
 TARGET_DATABASE=""
 SOURCE_DATABASE=""
 OBJECT_NAME=""
+LOCAL_FILE=""
 USE_LATEST=0
 CREATE_DB=0
 ALLOW_PROD=0
@@ -80,6 +81,11 @@ while [ $# -gt 0 ]; do
             OBJECT_NAME="$2"
             shift 2
             ;;
+        --local-file)
+            [ $# -ge 2 ] || { printf '%s\n' "$USAGE" >&2; exit 2; }
+            LOCAL_FILE="$2"
+            shift 2
+            ;;
         --latest)
             USE_LATEST=1
             shift
@@ -103,15 +109,19 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -n "$S3_ENV_FILE" ] || { printf 'Error: falta --s3-env-file\n\n%s\n' "$USAGE" >&2; exit 2; }
 [ -n "$AGE_IDENTITY" ] || { printf 'Error: falta --age-identity\n\n%s\n' "$USAGE" >&2; exit 2; }
 [ -n "$TARGET_CONTAINER" ] || { printf 'Error: falta --mysql-container\n\n%s\n' "$USAGE" >&2; exit 2; }
 
-if [ -n "$OBJECT_NAME" ] && [ "$USE_LATEST" -eq 1 ]; then
-    s3_die "no se puede usar --object y --latest a la vez"
+src_count=0
+[ -n "$OBJECT_NAME" ] && src_count=$((src_count + 1))
+[ "$USE_LATEST" -eq 1 ] && src_count=$((src_count + 1))
+[ -n "$LOCAL_FILE" ] && src_count=$((src_count + 1))
+if [ "$src_count" -ne 1 ]; then
+    printf 'Error: debe indicar exactamente uno de --object, --latest o --local-file\n\n%s\n' "$USAGE" >&2
+    exit 2
 fi
-if [ -z "$OBJECT_NAME" ] && [ "$USE_LATEST" -eq 0 ]; then
-    printf 'Error: debe indicar --object <archivo> o --latest\n\n%s\n' "$USAGE" >&2
+if [ -z "$LOCAL_FILE" ] && [ -z "$S3_ENV_FILE" ]; then
+    printf 'Error: falta --s3-env-file para descargar desde S3\n\n%s\n' "$USAGE" >&2
     exit 2
 fi
 
@@ -124,30 +134,35 @@ fi
 
 [ -f "$AGE_IDENTITY" ] && [ -r "$AGE_IDENTITY" ] || s3_die "no se puede leer la clave privada age: $AGE_IDENTITY"
 
-s3_load_env_file "$S3_ENV_FILE"
-s3_require_config
-
-TARGET_DATABASE="${TARGET_DATABASE:-${MYSQL_DATABASE:-facturas_monrachem}}"
-SOURCE_DATABASE="${SOURCE_DATABASE:-$TARGET_DATABASE}"
-s3_validate_db_name "$TARGET_DATABASE"
-s3_validate_db_name "$SOURCE_DATABASE"
-
 AGE_BIN="${AGE_BIN:-age}"
 RCLONE_BIN="${RCLONE_BIN:-rclone}"
-s3_require_bin docker gzip "$AGE_BIN" "$RCLONE_BIN"
 
-if [ "$USE_LATEST" -eq 1 ]; then
-    REMOTE_DIR="$(s3_remote_path)"
-    OBJECT_NAME="$(s3_rclone lsf --files-only "$REMOTE_DIR" \
-        | grep -E "^${SOURCE_DATABASE}_[0-9]{8}T[0-9]{6}Z\.sql\.gz\.age$" \
-        | LC_ALL=C sort | tail -n 1 || true)"
-    [ -n "$OBJECT_NAME" ] || s3_die "no se encontraron respaldos para '$SOURCE_DATABASE' en $S3_BUCKET/$S3_PREFIX/"
+if [ -n "$LOCAL_FILE" ]; then
+    [ -f "$LOCAL_FILE" ] && [ -r "$LOCAL_FILE" ] && [ -s "$LOCAL_FILE" ] || s3_die "no se puede leer o está vacío --local-file: $LOCAL_FILE"
+    TARGET_DATABASE="${TARGET_DATABASE:-facturas_monrachem}"
+    s3_validate_db_name "$TARGET_DATABASE"
+    s3_require_bin docker gzip "$AGE_BIN"
 else
-    OBJECT_NAME="${OBJECT_NAME##*/}"
-    [[ "$OBJECT_NAME" == *.sql.gz.age ]] || s3_die "el objeto debe terminar en .sql.gz.age: $OBJECT_NAME"
-fi
+    s3_load_env_file "$S3_ENV_FILE"
+    s3_require_config
+    TARGET_DATABASE="${TARGET_DATABASE:-${MYSQL_DATABASE:-facturas_monrachem}}"
+    SOURCE_DATABASE="${SOURCE_DATABASE:-$TARGET_DATABASE}"
+    s3_validate_db_name "$TARGET_DATABASE"
+    s3_validate_db_name "$SOURCE_DATABASE"
+    s3_require_bin docker gzip "$AGE_BIN" "$RCLONE_BIN"
 
-REMOTE_OBJ="$(s3_remote_path "$OBJECT_NAME")"
+    if [ "$USE_LATEST" -eq 1 ]; then
+        REMOTE_DIR="$(s3_remote_path)"
+        OBJECT_NAME="$(s3_rclone lsf --files-only "$REMOTE_DIR" \
+            | grep -E "^${SOURCE_DATABASE}_[0-9]{8}T[0-9]{6}Z\.sql\.gz\.age$" \
+            | LC_ALL=C sort | tail -n 1 || true)"
+        [ -n "$OBJECT_NAME" ] || s3_die "no se encontraron respaldos para '$SOURCE_DATABASE' en $S3_BUCKET/$S3_PREFIX/"
+    else
+        OBJECT_NAME="${OBJECT_NAME##*/}"
+        [[ "$OBJECT_NAME" == *.sql.gz.age ]] || s3_die "el objeto debe terminar en .sql.gz.age: $OBJECT_NAME"
+    fi
+    REMOTE_OBJ="$(s3_remote_path "$OBJECT_NAME")"
+fi
 
 TMP_DIR=""
 cleanup() {
@@ -161,12 +176,17 @@ trap 'cleanup; trap - EXIT; exit 143' TERM
 
 umask 077
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/erp-mysql-restore.XXXXXX")"
-ENC_FILE="$TMP_DIR/$OBJECT_NAME"
 GZ_FILE="$TMP_DIR/dump.sql.gz"
 
-s3_log "Descargando $S3_BUCKET/$S3_PREFIX/$OBJECT_NAME"
-s3_rclone copyto --retries 3 --low-level-retries 5 "$REMOTE_OBJ" "$ENC_FILE"
-[ -s "$ENC_FILE" ] || s3_die "el objeto descargado está vacío"
+if [ -n "$LOCAL_FILE" ]; then
+    ENC_FILE="$LOCAL_FILE"
+    s3_log "Usando respaldo cifrado local: $ENC_FILE"
+else
+    ENC_FILE="$TMP_DIR/$OBJECT_NAME"
+    s3_log "Descargando $S3_BUCKET/$S3_PREFIX/$OBJECT_NAME"
+    s3_rclone copyto --retries 3 --low-level-retries 5 "$REMOTE_OBJ" "$ENC_FILE"
+    [ -s "$ENC_FILE" ] || s3_die "el objeto descargado está vacío"
+fi
 
 s3_log "Descifrando con age y verificando integridad gzip"
 "$AGE_BIN" -d -i "$AGE_IDENTITY" -o "$GZ_FILE" "$ENC_FILE"

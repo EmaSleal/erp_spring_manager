@@ -64,7 +64,7 @@ s3_load_env_file() {
         value="${BASH_REMATCH[2]}"
         case "$key" in
             S3_ENDPOINT | S3_BUCKET | S3_REGION | S3_PREFIX | S3_ACCESS_KEY_ID | S3_SECRET_ACCESS_KEY \
-                | S3_FORCE_PATH_STYLE | S3_PROVIDER \
+                | S3_FORCE_PATH_STYLE | S3_PROVIDER | S3_SIGN_ACCEPT_ENCODING \
                 | AGE_RECIPIENT | AGE_RECIPIENT_FILE \
                 | MYSQL_CONTAINER | MYSQL_DATABASE | STATE_FILE) ;;
             *) continue ;;
@@ -88,6 +88,7 @@ s3_require_config() {
     S3_REGION="${S3_REGION:-us-east-1}"
     S3_PROVIDER="${S3_PROVIDER:-Other}"
     S3_FORCE_PATH_STYLE="${S3_FORCE_PATH_STYLE:-true}"
+    S3_SIGN_ACCEPT_ENCODING="${S3_SIGN_ACCEPT_ENCODING:-false}"
     S3_PREFIX="${S3_PREFIX:-erp/mysql}"
     # quitar barras sobrantes al inicio y al final
     S3_PREFIX="${S3_PREFIX#/}"
@@ -97,6 +98,8 @@ s3_require_config() {
 }
 
 # s3_rclone <args...>: ejecuta rclone con remoto en memoria (sin archivo rclone.conf).
+# Nota: --s3-sign-accept-encoding=false es necesario cuando S3 pasa por Cloudflare/Garage
+# (Cloudflare reescribe Accept-Encoding y rompería la firma SigV4).
 s3_rclone() {
     RCLONE_CONFIG="/dev/null" \
     RCLONE_CONFIG_ERPBK_TYPE="s3" \
@@ -107,7 +110,9 @@ s3_rclone() {
     RCLONE_CONFIG_ERPBK_REGION="$S3_REGION" \
     RCLONE_CONFIG_ERPBK_FORCE_PATH_STYLE="$S3_FORCE_PATH_STYLE" \
     RCLONE_CONFIG_ERPBK_NO_CHECK_BUCKET="true" \
-    "${RCLONE_BIN:-rclone}" "$@"
+    RCLONE_CONFIG_ERPBK_UPLOAD_CUTOFF="50M" \
+    RCLONE_CONFIG_ERPBK_CHUNK_SIZE="50M" \
+    "${RCLONE_BIN:-rclone}" --s3-sign-accept-encoding="$S3_SIGN_ACCEPT_ENCODING" "$@"
 }
 
 # s3_remote_path <nombre_archivo>: devuelve la ruta rclone erpbk:<bucket>/<prefix>/<archivo>
