@@ -10,7 +10,7 @@ user's confirmation. Code tasks run with `/run-task T-NNN` (in Codex: `$run-task
 Decisions, pending items and tasks live in `ratifact`; on a contradiction with another memory, the
 accepted decision wins.
 A worker delegated by `/run-task` does not call `get_context` or `read_task`: its brief is its context.
-Test command (from the repository root): `./mvnw test`
+Test command (en una copia sin `.env`, independiente del orden de ejecución): `DB_URL=jdbc:mysql://127.0.0.1:1/none ./mvnw test`
 
 ## Resumen del proyecto
 - Nombre: erp_spring_manager
@@ -58,7 +58,7 @@ Consulta `docs/INDICE.md` para rutas y prioridad de lectura por rol (Desarrollad
 ## Comandos útiles
 - Compilar con wrapper (Windows): `mvnw.cmd clean package`
 - Compilar con wrapper (Unix): `./mvnw clean package`
-- Ejecutar tests: `mvnw.cmd test` o `./mvnw test`
+- Ejecutar tests (línea base independiente del orden, en una copia sin `.env`): `DB_URL=jdbc:mysql://127.0.0.1:1/none ./mvnw test` (en Windows: `mvnw.cmd test`)
 - Levantar con Docker Compose: `docker-compose up --build`
 
 Comandos de desarrollo y despliegue (rápida guía):

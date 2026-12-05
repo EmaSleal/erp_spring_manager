@@ -77,9 +77,10 @@ public interface ComprobanteElectronicoService {
     Optional<ComprobanteElectronicoDTO> obtenerPorClaveNumerica(String claveNumerica);
     
     /**
-     * Obtiene comprobante de una factura.
+     * Obtiene los comprobantes de una factura ordenados por fecha de emisión descendente (desempate por id
+     * descendente).
      */
-    Optional<ComprobanteElectronicoDTO> obtenerPorFactura(Long facturaId);
+    List<ComprobanteElectronicoDTO> obtenerPorFactura(Long facturaId);
     
     /**
      * Lista comprobantes de una empresa con paginación.

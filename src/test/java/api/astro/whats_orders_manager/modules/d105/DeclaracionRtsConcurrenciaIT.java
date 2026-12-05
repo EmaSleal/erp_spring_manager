@@ -9,6 +9,7 @@ import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoCon
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.DetalleAsientoRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.ParametroContableRepository;
+import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoAutomaticoService;
 import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoContableService;
 import api.astro.whats_orders_manager.modules.d105.model.CategoriaD105;
 import api.astro.whats_orders_manager.modules.d105.model.ParametroRts;
@@ -78,7 +79,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.database-platform=org.hibernate.dialect.MySQLDialect"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({AsientoContableService.class, NumeracionDocumentos.class, SecuenciaServiceJpa.class, ValidadorPeriodoAsiento.class,
+@Import({AsientoAutomaticoService.class, AsientoContableService.class, NumeracionDocumentos.class, SecuenciaServiceJpa.class, ValidadorPeriodoAsiento.class,
         AsientoDeclaracionRtsService.class, DeclaracionRtsService.class, DeclaracionRtsConcurrenciaIT.Reloj.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Testcontainers

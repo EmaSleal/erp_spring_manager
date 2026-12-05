@@ -328,6 +328,78 @@ class CompraGastosIT {
             .isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("P-159: 50 repeticiones consecutivas de 2 hilos con proveedor nuevo → siempre 201 + 200 iguales, 1 CxP y 0 borradores")
+    void concurrenteRegistradaCincuentaVeces() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            String origen = "IT-CONC50-" + i;
+            String cedula = String.format("3105%06d", i);
+            String consecutivo = String.format("0010000101000050%04d", i);
+            ObjectNode d = variante("registrada.json", origen, cedula, consecutivo);
+            List<MvcResult> r = aLaVez(2, d.toString());
+            assertConcurrenciaRegistrada("iteracion " + i, r, 2, origen, consecutivo);
+        }
+    }
+
+    @Test
+    @DisplayName("P-159: 8 hilos con proveedor nuevo y existente → 1×201 + 7×200 idénticos, 1 CxP y 0 borradores")
+    void concurrenteRegistradaOchoHilos() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            String origen = "IT-CONC8-NEW-" + i;
+            String cedula = String.format("3106%06d", i);
+            String consecutivo = String.format("0010000101000060%04d", i);
+            ObjectNode d = variante("registrada.json", origen, cedula, consecutivo);
+            assertConcurrenciaRegistrada("8 hilos nuevo " + i, aLaVez(8, d.toString()), 8, origen, consecutivo);
+        }
+        String cedulaExistente = "3106000000";
+        for (int i = 0; i < 5; i++) {
+            String origen = "IT-CONC8-EX-" + i;
+            String consecutivo = String.format("0010000101000061%04d", i);
+            ObjectNode d = variante("registrada.json", origen, cedulaExistente, consecutivo);
+            assertConcurrenciaRegistrada("8 hilos existente " + i, aLaVez(8, d.toString()), 8, origen, consecutivo);
+        }
+    }
+
+    @Test
+    @DisplayName("P-159: 8 hilos en BORRADOR (sin identificación y REGLA_ERP) → 1×201 + 7×200 idénticos y 1 solo borrador")
+    void concurrenteBorradorOchoHilos() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            String origen = "IT-CONC8-BOR-" + i;
+            String consecutivo = String.format("0010000101000070%04d", i);
+            ObjectNode d = variante("borrador-sin-identificacion.json", origen, null, consecutivo);
+            assertConcurrenciaBorrador("8 hilos borrador " + i, aLaVez(8, d.toString()), 8, origen, consecutivo);
+        }
+        LocalDate futura = LocalDate.now().plusDays(10);
+        for (int i = 0; i < 3; i++) {
+            String origen = "IT-CONC8-ERP-" + i;
+            String cedula = String.format("3107%06d", i);
+            String consecutivo = String.format("0010000101000071%04d", i);
+            ObjectNode d = variante("registrada.json", origen, cedula, consecutivo);
+            ((ObjectNode) d.get("comprobante")).put("fecha", futura.toString()).putNull("clave");
+            assertConcurrenciaBorrador("8 hilos regla_erp " + i, aLaVez(8, d.toString()), 8, origen, consecutivo);
+        }
+    }
+
+    @Test
+    @DisplayName("P-159: dos hilos con distinto origen_id y mismo comprobante → exactamente un 201 y un 409 con esa CxP")
+    void duplicadoConcurrenteOtroOrigen() throws Exception {
+        String cedula = "3108000001";
+        String consecutivo = "00100001010000800001";
+        ObjectNode d1 = variante("registrada.json", "IT-CONC-DUP-A", cedula, consecutivo);
+        ObjectNode d2 = variante("registrada.json", "IT-CONC-DUP-B", cedula, consecutivo);
+        List<MvcResult> r = aLaVezDistintos(List.of(d1.toString(), d2.toString()));
+        assertThat(r).extracting(x -> x.getResponse().getStatus()).containsExactlyInAnyOrder(201, 409);
+        MvcResult creada = r.stream().filter(x -> x.getResponse().getStatus() == 201).findFirst().orElseThrow();
+        MvcResult conflicto = r.stream().filter(x -> x.getResponse().getStatus() == 409).findFirst().orElseThrow();
+        String numero = mapper.readTree(creada.getResponse().getContentAsString()).get("cuenta_por_pagar").asText();
+        assertThat(mapper.readTree(conflicto.getResponse().getContentAsString()).get("cuenta_por_pagar").asText()).isEqualTo(numero);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cuentas_por_pagar WHERE numero_comprobante_proveedor = ?",
+            Integer.class, consecutivo)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+            "SELECT COUNT(*) FROM compra_origen_externo WHERE origen_externo_id IN ('IT-CONC-DUP-A', 'IT-CONC-DUP-B')",
+            Integer.class)).isEqualTo(1);
+    }
+
     // ── Archivo (criterio 5) ─────────────────────────────────────────────────
 
     @Test
@@ -461,18 +533,34 @@ class CompraGastosIT {
     }
 
     private List<MvcResult> dosALaVez(String datos) throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        return aLaVez(2, datos);
+    }
+
+    private List<MvcResult> aLaVez(int hilos, String datos) throws Exception {
+        List<String> cargas = new ArrayList<>(hilos);
+        for (int i = 0; i < hilos; i++) {
+            cargas.add(datos);
+        }
+        return aLaVezDistintos(cargas);
+    }
+
+    private List<MvcResult> aLaVezDistintos(List<String> cargas) throws Exception {
+        int hilos = cargas.size();
+        ExecutorService pool = Executors.newFixedThreadPool(hilos);
+        CountDownLatch listos = new CountDownLatch(hilos);
         CountDownLatch salida = new CountDownLatch(1);
         try {
-            List<Future<MvcResult>> f = new ArrayList<>();
-            for (int i = 0; i < 2; i++) {
+            List<Future<MvcResult>> f = new ArrayList<>(hilos);
+            for (String datos : cargas) {
                 f.add(pool.submit(() -> {
+                    listos.countDown();
                     salida.await();
                     return enviar(datos, null);
                 }));
             }
+            assertThat(listos.await(10, TimeUnit.SECONDS)).as("hilos listos").isTrue();
             salida.countDown();
-            List<MvcResult> r = new ArrayList<>();
+            List<MvcResult> r = new ArrayList<>(hilos);
             for (Future<MvcResult> x : f) {
                 r.add(x.get(60, TimeUnit.SECONDS));
             }
@@ -480,6 +568,46 @@ class CompraGastosIT {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    private void assertConcurrenciaRegistrada(String etiqueta, List<MvcResult> resultados, int hilos, String origen,
+                                              String consecutivo) throws Exception {
+        List<Integer> estados = resultados.stream().map(x -> x.getResponse().getStatus()).toList();
+        assertThat(estados).as(etiqueta + " estados").hasSize(hilos);
+        assertThat(estados.stream().filter(s -> s == 201).count()).as(etiqueta + " 201s").isEqualTo(1);
+        assertThat(estados.stream().filter(s -> s == 200).count()).as(etiqueta + " 200s").isEqualTo(hilos - 1);
+        JsonNode primero = mapper.readTree(resultados.get(0).getResponse().getContentAsString());
+        assertThat(primero.path("estado").asText()).as(etiqueta + " estado").isEqualTo("REGISTRADA");
+        for (int i = 1; i < resultados.size(); i++) {
+            assertThat(mapper.readTree(resultados.get(i).getResponse().getContentAsString()))
+                .as(etiqueta + " cuerpo[" + i + "]").isEqualTo(primero);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cuentas_por_pagar WHERE numero_comprobante_proveedor = ?",
+            Integer.class, consecutivo)).as(etiqueta + " CxP").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM compra_origen_externo WHERE origen_externo_id = ?",
+            Integer.class, origen)).as(etiqueta + " compra_origen_externo").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM borrador_compra WHERE origen_externo_id = ?",
+            Integer.class, origen)).as(etiqueta + " borradores").isZero();
+    }
+
+    private void assertConcurrenciaBorrador(String etiqueta, List<MvcResult> resultados, int hilos, String origen,
+                                            String consecutivo) throws Exception {
+        List<Integer> estados = resultados.stream().map(x -> x.getResponse().getStatus()).toList();
+        assertThat(estados).as(etiqueta + " estados").hasSize(hilos);
+        assertThat(estados.stream().filter(s -> s == 201).count()).as(etiqueta + " 201s").isEqualTo(1);
+        assertThat(estados.stream().filter(s -> s == 200).count()).as(etiqueta + " 200s").isEqualTo(hilos - 1);
+        JsonNode primero = mapper.readTree(resultados.get(0).getResponse().getContentAsString());
+        assertThat(primero.path("estado").asText()).as(etiqueta + " estado").isEqualTo("BORRADOR");
+        for (int i = 1; i < resultados.size(); i++) {
+            assertThat(mapper.readTree(resultados.get(i).getResponse().getContentAsString()))
+                .as(etiqueta + " cuerpo[" + i + "]").isEqualTo(primero);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM borrador_compra WHERE origen_externo_id = ?",
+            Integer.class, origen)).as(etiqueta + " borrador_compra").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM compra_origen_externo WHERE origen_externo_id = ?",
+            Integer.class, origen)).as(etiqueta + " compra_origen_externo").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cuentas_por_pagar WHERE numero_comprobante_proveedor = ?",
+            Integer.class, consecutivo)).as(etiqueta + " CxP").isZero();
     }
 
     /** Ejemplo del contrato con otro origen, otra cédula (o null) y otro consecutivo; la clave se rehace con esos datos. */

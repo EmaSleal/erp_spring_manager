@@ -19,14 +19,6 @@ public interface ClienteRepository extends JpaRepository<Cliente, Integer> {
      */
     @Query(value = "CALL sp_obtener_clientes_nuevos_por_mes(:meses)", nativeQuery = true)
     List<Object[]> obtenerClientesNuevosPorMes(@Param("meses") int meses);
-    
-    /**
-     * Llama al SP para obtener top clientes por volumen de compras
-     * @param limite Número de clientes a retornar
-     * @return Lista de arrays [cliente, total_compras, cantidad_facturas]
-     */
-    @Query(value = "CALL sp_obtener_top_clientes(:limite)", nativeQuery = true)
-    List<Object[]> obtenerTopClientes(@Param("limite") int limite);
 
     // Listar todos los clientes ordenados por nombre
     List<Cliente> findAllByOrderByNombreAsc();

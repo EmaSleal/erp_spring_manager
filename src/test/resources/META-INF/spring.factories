@@ -1,2 +1,3 @@
 org.springframework.test.context.ContextCustomizerFactory=\
-api.astro.whats_orders_manager.config.testguard.TestDataSourceGuardContextCustomizerFactory
+api.astro.whats_orders_manager.config.testguard.TestDataSourceGuardContextCustomizerFactory,\
+api.astro.whats_orders_manager.config.testguard.TestJpaAuditingIsolationContextCustomizerFactory
