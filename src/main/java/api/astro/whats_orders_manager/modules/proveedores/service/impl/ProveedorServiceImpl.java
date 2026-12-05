@@ -14,8 +14,10 @@ import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorIt
 import api.astro.whats_orders_manager.modules.proveedores.repository.ProveedorRepository;
 import api.astro.whats_orders_manager.modules.proveedores.service.ProveedorService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,7 @@ public class ProveedorServiceImpl implements ProveedorService {
     private final HaciendaApiService haciendaApiService;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final TransactionTemplate txRead;
 
     public ProveedorServiceImpl(ProveedorRepository proveedorRepository, ProveedorItemRepository proveedorItemRepository,
                                 ProductoRepository productoRepository, HaciendaApiService haciendaApiService, Clock clock,
@@ -53,6 +56,10 @@ public class ProveedorServiceImpl implements ProveedorService {
         this.haciendaApiService = haciendaApiService;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.txRead = new TransactionTemplate(transactionManager);
+        this.txRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.txRead.setReadOnly(true);
     }
 
     /** Régimen obtenido de /fe/ae y el momento de la consulta (null si no se obtuvo). */
@@ -85,21 +92,32 @@ public class ProveedorServiceImpl implements ProveedorService {
 
     @Override
     public Proveedor crear(ProveedorDTO dto) {
-        if (proveedorRepository.existsByCedula(dto.getCedula())) {
+        if (existeCedula(dto.getCedula())) {
             throw new CedulaProveedorDuplicadaException(dto.getCedula());
         }
         RegimenConsultado regimen = consultarRegimen(dto.getCedula());
-        return tx.execute(status -> {
-            if (proveedorRepository.existsByCedula(dto.getCedula())) {
+        try {
+            return tx.execute(status -> {
+                if (proveedorRepository.existsByCedula(dto.getCedula())) {
+                    throw new CedulaProveedorDuplicadaException(dto.getCedula());
+                }
+                Proveedor p = toEntity(dto);
+                aplicarRegimen(p, regimen);
+                Proveedor guardado = proveedorRepository.saveAndFlush(p);
+                sincronizarItems(guardado, dto);
+                log.info("Proveedor {} creado: {}", guardado.getCedula(), guardado.getNombre());
+                return guardado;
+            });
+        } catch (DataIntegrityViolationException e) {
+            if (existeCedula(dto.getCedula())) {
                 throw new CedulaProveedorDuplicadaException(dto.getCedula());
             }
-            Proveedor p = toEntity(dto);
-            aplicarRegimen(p, regimen);
-            Proveedor guardado = proveedorRepository.save(p);
-            sincronizarItems(guardado, dto);
-            log.info("Proveedor {} creado: {}", guardado.getCedula(), guardado.getNombre());
-            return guardado;
-        });
+            throw e;
+        }
+    }
+
+    private boolean existeCedula(String cedula) {
+        return Boolean.TRUE.equals(txRead.execute(status -> proveedorRepository.existsByCedula(cedula)));
     }
 
     @Override

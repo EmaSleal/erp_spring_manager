@@ -4,9 +4,10 @@ import api.astro.whats_orders_manager.modules.contabilidad.enums.TipoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.model.AsientoContable;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
 import api.astro.whats_orders_manager.modules.contabilidad.model.DetalleAsiento;
-import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.ParametroContableRepository;
+import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoAutomaticoService;
 import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoContableService;
+import api.astro.whats_orders_manager.modules.contabilidad.service.SolicitudAsientoAutomatico;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,12 +19,12 @@ import java.util.List;
 
 /**
  * Construye los asientos de la declaración D-105 (T-072, ADR-087, criterios 11 a 13 y 17): cuota, pago y diferencia de una
- * rectificativa. Usa solo la API pública de {@link AsientoContableService} para crear, contabilizar y revertir, de modo que el
+ * rectificativa. Crea los asientos directamente como {@link TipoAsiento#AUTOMATICO_IMPUESTO} a través de
+ * {@link AsientoAutomaticoService} (T-079 / P-151) y usa {@link AsientoContableService} para revertir, de modo que el
  * período cerrado se rechaza en un único lugar (ADR-079). Las cuentas salen de {@code parametros_contables}.
  *
- * <p>{@code AsientoContableService.crear} rechaza los tipos automáticos (son para asientos manuales), así que el asiento se
- * crea en borrador, se marca {@link TipoAsiento#AUTOMATICO_IMPUESTO} antes de contabilizarlo y recién entonces se contabiliza.
- * Ese tipo no se ofrece en el formulario manual ni se puede revertir desde Contabilidad; la reversión es solo de la declaración.
+ * <p>Ese tipo no se ofrece en el formulario manual ni se puede revertir desde Contabilidad; la reversión es solo de la
+ * declaración.
  */
 @Service
 @RequiredArgsConstructor
@@ -36,8 +37,8 @@ public class AsientoDeclaracionRtsService {
 
     private static final int LARGO_CONCEPTO = 500;
 
+    private final AsientoAutomaticoService asientosAutomaticos;
     private final AsientoContableService asientos;
-    private final AsientoContableRepository asientoRepository;
     private final ParametroContableRepository parametros;
 
     /** Las cuatro cuentas del RTS, resueltas por clave. */
@@ -128,14 +129,23 @@ public class AsientoDeclaracionRtsService {
     }
 
     private AsientoContable crearContabilizado(String concepto, LocalDate fecha, List<DetalleAsiento> lineas) {
-        AsientoContable asiento = new AsientoContable();
-        asiento.setFecha(fecha);
-        asiento.setConcepto(concepto.length() > LARGO_CONCEPTO ? concepto.substring(0, LARGO_CONCEPTO) : concepto);
-        asiento.setTipo(TipoAsiento.MANUAL);
-        asiento.setDetalles(lineas);
-        AsientoContable creado = asientos.crear(asiento);
-        creado.setTipo(TipoAsiento.AUTOMATICO_IMPUESTO);
-        asientoRepository.saveAndFlush(creado);
-        return asientos.contabilizar(creado.getIdAsiento());
+        String conceptoAjustado = concepto != null && concepto.length() > LARGO_CONCEPTO
+            ? concepto.substring(0, LARGO_CONCEPTO) : concepto;
+        return asientosAutomaticos.crearContabilizado(SolicitudAsientoAutomatico.builder()
+            .tipo(TipoAsiento.AUTOMATICO_IMPUESTO)
+            .origenDocumento(origenDocumento(conceptoAjustado))
+            .fecha(fecha)
+            .concepto(conceptoAjustado)
+            .detalles(lineas)
+            .build());
+    }
+
+    private static String origenDocumento(String concepto) {
+        if (concepto == null || concepto.isBlank()) {
+            return "Declaración D-105";
+        }
+        int separador = concepto.indexOf(':');
+        String prefijo = separador > 0 ? concepto.substring(0, separador).trim() : concepto.trim();
+        return prefijo.startsWith("D-105") ? "Declaración " + prefijo : prefijo;
     }
 }
