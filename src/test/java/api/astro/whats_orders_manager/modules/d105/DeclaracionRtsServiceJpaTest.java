@@ -15,6 +15,7 @@ import api.astro.whats_orders_manager.modules.contabilidad.repository.AsientoCon
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.DetalleAsientoRepository;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.ParametroContableRepository;
+import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoAutomaticoService;
 import api.astro.whats_orders_manager.modules.contabilidad.service.AsientoContableService;
 import api.astro.whats_orders_manager.modules.d105.dto.DeclaracionRtsDTO;
 import api.astro.whats_orders_manager.modules.d105.dto.DeclaracionesRtsVistaDTO;
@@ -83,7 +84,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
 })
-@Import({AsientoContableService.class, NumeracionDocumentos.class, SecuenciaServiceJpa.class, ValidadorPeriodoAsiento.class,
+@Import({AsientoAutomaticoService.class, AsientoContableService.class, NumeracionDocumentos.class, SecuenciaServiceJpa.class, ValidadorPeriodoAsiento.class,
         AsientoDeclaracionRtsService.class, DeclaracionRtsService.class, PrevalidacionD105Declarado.class, ResumenD105Paquete.class,
         DeclaracionRtsServiceJpaTest.Reloj.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

@@ -13,7 +13,6 @@ import api.astro.whats_orders_manager.modules.configuracion.service.HaciendaApiS
 import api.astro.whats_orders_manager.modules.contabilidad.dto.CuentaPorPagarLineaDTO;
 import api.astro.whats_orders_manager.modules.contabilidad.enums.EstadoCuentaPorPagar;
 import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaContable;
-import api.astro.whats_orders_manager.modules.contabilidad.model.CuentaPorPagar;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.exception.PeriodoContableCerradoException;
 import api.astro.whats_orders_manager.modules.contabilidad.periodo.service.ValidadorPeriodoAsiento;
 import api.astro.whats_orders_manager.modules.contabilidad.repository.CuentaContableRepository;
@@ -39,8 +38,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -79,6 +80,8 @@ public class CompraGastosService {
     static final String ESTADO_BORRADOR = "BORRADOR";
     static final String MSG_SIN_CUENTA = "No existe la cuenta de compras 5.3.01.001";
     private static final int MAX_OBSERVACION = 300;
+    private static final int MAX_REINTENTOS_CONCURRENCIA = 8;
+    private static final long ESPERA_BASE_MS = 20L;
 
     /** Respuesta HTTP del endpoint: código y cuerpo JSON. */
     public record Respuesta(int status, Map<String, Object> cuerpo) {
@@ -96,6 +99,7 @@ public class CompraGastosService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final TransactionTemplate txRead;
 
     public CompraGastosService(CompraOrigenExternoRepository origenRepository, CompraContadoService compraContadoService,
                                BorradorCompraService borradorService, ProveedorRepository proveedorRepository,
@@ -115,6 +119,10 @@ public class CompraGastosService {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.txRead = new TransactionTemplate(transactionManager);
+        this.txRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.txRead.setReadOnly(true);
     }
 
     public Respuesta procesar(SolicitudCompraGastos s, AdjuntoComprobante foto, Usuario tecnico) {
@@ -124,7 +132,7 @@ public class CompraGastosService {
         }
         Optional<Respuesta> duplicadaPorClave = duplicadoPorClave(s.clave());
         if (duplicadaPorClave.isPresent()) {
-            return duplicadaPorClave.get();
+            return reintento(s.origenId()).orElse(duplicadaPorClave.get());
         }
 
         Set<MotivoBorradorCompra> motivos = EnumSet.noneOf(MotivoBorradorCompra.class);
@@ -137,27 +145,23 @@ public class CompraGastosService {
         }
         String numero = numeroComprobante(s);
         if (proveedor != null && numero != null) {
-            Optional<CuentaPorPagar> existente = cuentaPorPagarRepository.findFirstByProveedorAndComprobanteNormalizado(proveedor, numero);
+            Optional<Respuesta> existente = duplicadoPorProveedorYNumero(proveedor, numero);
             if (existente.isPresent()) {
-                return conflicto(existente.get().getNumero());
+                return reintento(s.origenId()).orElse(existente.get());
             }
         }
-        if (s.fecha() != null && validadorPeriodo.estaCerrado(s.fecha())) {
+        if (s.fecha() != null && periodoCerrado(s)) {
             motivos.add(MotivoBorradorCompra.PERIODO_CERRADO);
         }
 
         String observacion = null;
         if (motivos.isEmpty()) {
-            Optional<CuentaContable> cuenta = cuentaContableRepository.findByCodigo(CODIGO_CUENTA_COMPRA);
+            Optional<CuentaContable> cuenta = buscarCuentaCompra();
             if (cuenta.isEmpty()) {
                 observacion = MSG_SIN_CUENTA;
             } else {
                 try {
-                    return registrar(s, proveedor, cuenta.get(), foto, tecnico);
-                } catch (DataIntegrityViolationException e) {
-                    return reintento(s.origenId()).or(() -> duplicado(s, proveedor, numero)).orElseThrow(() -> e);
-                } catch (ComprobanteProveedorDuplicadoException e) {
-                    return reintento(s.origenId()).or(() -> duplicado(s, proveedor, numero)).orElseThrow(() -> e);
+                    return registrarConReintentos(s, proveedor, cuenta.get(), numero, foto, tecnico);
                 } catch (IllegalArgumentException | RegimenNoDefinidoException | ProrrataNoConfiguradaException
                          | PeriodoContableCerradoException | OrdenCompraNoAdmiteFacturaException | NoSuchElementException e) {
                     log.info("Compra de {} {} no registrada por una regla del ERP; queda como borrador: {}", ORIGEN, s.origenId(),
@@ -169,11 +173,71 @@ public class CompraGastosService {
         if (observacion != null) {
             motivos.add(MotivoBorradorCompra.REGLA_ERP);
         }
-        try {
-            return crearBorrador(s, proveedor, motivos, observacion, foto);
-        } catch (DataIntegrityViolationException e) {
-            return reintento(s.origenId()).orElseThrow(() -> e);
+        return crearBorradorConReintentos(s, proveedor, motivos, observacion, foto);
+    }
+
+    private Respuesta registrarConReintentos(SolicitudCompraGastos s, Proveedor proveedor, CuentaContable cuenta,
+                                             String numero, AdjuntoComprobante foto, Usuario tecnico) {
+        for (int intento = 1; intento <= MAX_REINTENTOS_CONCURRENCIA; intento++) {
+            if (intento > 1) {
+                Optional<Respuesta> previa = reintento(s.origenId());
+                if (previa.isPresent()) {
+                    return previa.get();
+                }
+            }
+            try {
+                return registrar(s, proveedor, cuenta, foto, tecnico);
+            } catch (DataIntegrityViolationException | ComprobanteProveedorDuplicadoException e) {
+                Optional<Respuesta> resuelta = resolverConflicto(s, proveedor, numero);
+                if (resuelta.isPresent()) {
+                    return resuelta.get();
+                }
+                if (intento == MAX_REINTENTOS_CONCURRENCIA) {
+                    throw e;
+                }
+                esperar(intento);
+            } catch (TransientDataAccessException e) {
+                Optional<Respuesta> previa = reintento(s.origenId());
+                if (previa.isPresent()) {
+                    return previa.get();
+                }
+                if (intento == MAX_REINTENTOS_CONCURRENCIA) {
+                    throw e;
+                }
+                log.debug("Contención transitoria al registrar compra de {} {} (intento {}): {}", ORIGEN, s.origenId(),
+                    intento, e.getClass().getSimpleName());
+                esperar(intento);
+            }
         }
+        throw new IllegalStateException("No se pudo registrar la compra tras reintentos de concurrencia");
+    }
+
+    private Respuesta crearBorradorConReintentos(SolicitudCompraGastos s, Proveedor proveedor,
+                                                 Set<MotivoBorradorCompra> motivos, String observacion,
+                                                 AdjuntoComprobante foto) {
+        for (int intento = 1; intento <= MAX_REINTENTOS_CONCURRENCIA; intento++) {
+            if (intento > 1) {
+                Optional<Respuesta> previa = reintento(s.origenId());
+                if (previa.isPresent()) {
+                    return previa.get();
+                }
+            }
+            try {
+                return crearBorrador(s, proveedor, motivos, observacion, foto);
+            } catch (DataIntegrityViolationException | TransientDataAccessException e) {
+                Optional<Respuesta> previa = reintento(s.origenId());
+                if (previa.isPresent()) {
+                    return previa.get();
+                }
+                if (intento == MAX_REINTENTOS_CONCURRENCIA) {
+                    throw e;
+                }
+                log.debug("Contención transitoria al crear borrador de {} {} (intento {}): {}", ORIGEN, s.origenId(),
+                    intento, e.getClass().getSimpleName());
+                esperar(intento);
+            }
+        }
+        throw new IllegalStateException("No se pudo crear el borrador tras reintentos de concurrencia");
     }
 
     private Respuesta registrar(SolicitudCompraGastos s, Proveedor proveedor, CuentaContable cuenta, AdjuntoComprobante foto,
@@ -230,7 +294,7 @@ public class CompraGastosService {
     /** Proveedor por cédula; si no existe y se permite, se consulta /fe/ae y se crea. Vacío si no existe ni se pudo crear. */
     private Optional<Proveedor> resolverProveedor(SolicitudCompraGastos s, boolean puedeCrear) {
         String cedula = s.identificacion();
-        Optional<Proveedor> existente = proveedorRepository.findByCedula(cedula);
+        Optional<Proveedor> existente = buscarProveedor(cedula);
         if (existente.isPresent() || !puedeCrear) {
             return existente;
         }
@@ -250,14 +314,45 @@ public class CompraGastosService {
         dto.setNombre(nombre.length() > 200 ? nombre.substring(0, 200) : nombre);
         dto.setTipoProveedor(TipoProveedor.NACIONAL);
         dto.setMoneda(MonedaFE.CRC);
-        try {
-            return Optional.of(proveedorService.crear(dto));
-        } catch (CedulaProveedorDuplicadaException e) {
-            return proveedorRepository.findByCedula(cedula);
-        } catch (RuntimeException e) {
-            log.warn("No se pudo crear el proveedor de una compra de {}: {}", ORIGEN, e.getClass().getSimpleName());
-            return Optional.empty();
+        return crearOEncontrarProveedor(dto);
+    }
+
+    private Optional<Proveedor> crearOEncontrarProveedor(ProveedorDTO dto) {
+        String cedula = dto.getCedula();
+        for (int intento = 1; intento <= MAX_REINTENTOS_CONCURRENCIA; intento++) {
+            if (intento > 1) {
+                Optional<Proveedor> existente = buscarProveedor(cedula);
+                if (existente.isPresent()) {
+                    return existente;
+                }
+            }
+            try {
+                return Optional.of(proveedorService.crear(dto));
+            } catch (CedulaProveedorDuplicadaException | DataIntegrityViolationException e) {
+                Optional<Proveedor> existente = buscarProveedor(cedula);
+                if (existente.isPresent()) {
+                    return existente;
+                }
+                if (intento == MAX_REINTENTOS_CONCURRENCIA) {
+                    log.warn("No se pudo crear ni releer el proveedor de una compra de {}: {}", ORIGEN, e.getClass().getSimpleName());
+                    return Optional.empty();
+                }
+                esperar(intento);
+            } catch (TransientDataAccessException e) {
+                Optional<Proveedor> existente = buscarProveedor(cedula);
+                if (existente.isPresent()) {
+                    return existente;
+                }
+                if (intento == MAX_REINTENTOS_CONCURRENCIA) {
+                    throw e;
+                }
+                esperar(intento);
+            } catch (RuntimeException e) {
+                log.warn("No se pudo crear el proveedor de una compra de {}: {}", ORIGEN, e.getClass().getSimpleName());
+                return Optional.empty();
+            }
         }
+        return Optional.empty();
     }
 
     /** Consecutivo enviado o, si solo vino la clave, el que contiene la clave (posiciones 22–41). */
@@ -269,21 +364,60 @@ public class CompraGastosService {
     }
 
     private Optional<Respuesta> reintento(String origenId) {
-        return origenRepository.findByOrigenExternoAndOrigenExternoId(ORIGEN, origenId)
-            .map(r -> new Respuesta(200, leerJson(r.getRespuesta())));
+        return txRead.execute(status -> origenRepository.findByOrigenExternoAndOrigenExternoId(ORIGEN, origenId)
+            .map(r -> new Respuesta(200, leerJson(r.getRespuesta()))));
+    }
+
+    private Optional<Proveedor> buscarProveedor(String cedula) {
+        return txRead.execute(status -> proveedorRepository.findByCedula(cedula));
+    }
+
+    private Optional<CuentaContable> buscarCuentaCompra() {
+        return txRead.execute(status -> cuentaContableRepository.findByCodigo(CODIGO_CUENTA_COMPRA));
+    }
+
+    private boolean periodoCerrado(SolicitudCompraGastos s) {
+        return Boolean.TRUE.equals(txRead.execute(status -> validadorPeriodo.estaCerrado(s.fecha())));
     }
 
     private Optional<Respuesta> duplicadoPorClave(String clave) {
         if (clave == null) {
             return Optional.empty();
         }
-        return cuentaPorPagarRepository.findFirstByClaveComprobanteAndEstadoNot(clave, EstadoCuentaPorPagar.ANULADA)
-            .map(c -> conflicto(c.getNumero()));
+        return txRead.execute(status -> cuentaPorPagarRepository
+            .findFirstByClaveComprobanteAndEstadoNot(clave, EstadoCuentaPorPagar.ANULADA)
+            .map(c -> conflicto(c.getNumero())));
+    }
+
+    private Optional<Respuesta> duplicadoPorProveedorYNumero(Proveedor proveedor, String numero) {
+        return txRead.execute(status -> cuentaPorPagarRepository
+            .findFirstByProveedorAndComprobanteNormalizado(proveedor, numero)
+            .map(c -> conflicto(c.getNumero())));
     }
 
     private Optional<Respuesta> duplicado(SolicitudCompraGastos s, Proveedor proveedor, String numero) {
         return duplicadoPorClave(s.clave()).or(() -> proveedor == null || numero == null ? Optional.empty()
-            : cuentaPorPagarRepository.findFirstByProveedorAndComprobanteNormalizado(proveedor, numero).map(c -> conflicto(c.getNumero())));
+            : duplicadoPorProveedorYNumero(proveedor, numero));
+    }
+
+    private Optional<Respuesta> resolverConflicto(SolicitudCompraGastos s, Proveedor proveedor, String numero) {
+        Optional<Respuesta> previa = reintento(s.origenId());
+        if (previa.isPresent()) {
+            return previa;
+        }
+        Optional<Respuesta> dup = duplicado(s, proveedor, numero);
+        if (dup.isPresent()) {
+            return reintento(s.origenId()).or(() -> dup);
+        }
+        return Optional.empty();
+    }
+
+    private static void esperar(int intento) {
+        try {
+            Thread.sleep(ESPERA_BASE_MS * intento);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static Respuesta conflicto(String numeroCxp) {

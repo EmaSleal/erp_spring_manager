@@ -5,9 +5,9 @@ user's confirmation. Code tasks run with `/run-task T-NNN` (in Codex: `$run-task
 Decisions, pending items and tasks live in `ratifact`; on a contradiction with another memory, the
 accepted decision wins.
 A worker delegated by `/run-task` does not call `get_context` or `read_task`: its brief is its context.
-Test command (from the repository root): `./mvnw test`
+Test command (en una copia sin `.env`, independiente del orden de ejecución): `DB_URL=jdbc:mysql://127.0.0.1:1/none ./mvnw test`
 
-Contexto general, estructura y comandos: ver `AGENTS.md`. Comando de pruebas: `./mvnw test`.
+Contexto general, estructura y comandos: ver `AGENTS.md`. Comando de línea base (sin requerir orden alfabético): `DB_URL=jdbc:mysql://127.0.0.1:1/none ./mvnw test`.
 
 ## Reglas de ejecución
 
