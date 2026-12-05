@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -44,6 +45,42 @@ public class SecuenciaServiceJpa implements SecuenciaService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int siguiente(String tipo, int anio) {
+        SecuenciaDocumento fila = obtenerFilaBloqueada(tipo, anio);
+        // Con la fila ya bloqueada en esta transacción, el valor en memoria es el vigente (nadie más puede cambiarlo)
+        int siguiente = fila.avanzar();
+        log.debug("Secuencia {} {} → {}", tipo, anio, siguiente);
+        return siguiente;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+    public int ultimoActual(String tipo, int anio) {
+        List<Integer> resultados = entityManager.createQuery(
+                "SELECT s.ultimo FROM SecuenciaDocumento s WHERE s.tipo = :tipo AND s.anio = :anio", Integer.class)
+            .setParameter("tipo", tipo)
+            .setParameter("anio", anio)
+            .getResultList();
+        return resultados.isEmpty() ? 0 : resultados.get(0);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int adelantarA(String tipo, int anio, int nuevoUltimo) {
+        if (nuevoUltimo < 0) {
+            throw new IllegalArgumentException("El valor mínimo de la secuencia no puede ser negativo");
+        }
+        SecuenciaDocumento fila = obtenerFilaBloqueada(tipo, anio);
+        if (nuevoUltimo < fila.getUltimo()) {
+            throw new IllegalStateException(
+                "No se puede retroceder la numeración: ya se emitieron documentos hasta el consecutivo "
+                    + fila.getUltimo() + " (el próximo debe ser al menos " + (fila.getUltimo() + 1) + ")");
+        }
+        fila.adelantarA(nuevoUltimo);
+        log.debug("Secuencia {} {} adelantada a {}", tipo, anio, fila.getUltimo());
+        return fila.getUltimo();
+    }
+
+    private SecuenciaDocumento obtenerFilaBloqueada(String tipo, int anio) {
         SecuenciaDocumento.Clave clave = new SecuenciaDocumento.Clave(tipo, anio);
         SecuenciaDocumento fila = entityManager.find(SecuenciaDocumento.class, clave);
         if (fila == null) {
@@ -58,10 +95,7 @@ public class SecuenciaServiceJpa implements SecuenciaService {
             // releída con SELECT ... FOR UPDATE: una lectura sin bloqueo puede traer un valor ya superado
             entityManager.refresh(fila, LockModeType.PESSIMISTIC_WRITE);
         }
-        // Con la fila ya bloqueada en esta transacción, el valor en memoria es el vigente (nadie más puede cambiarlo)
-        int siguiente = fila.avanzar();
-        log.debug("Secuencia {} {} → {}", tipo, anio, siguiente);
-        return siguiente;
+        return fila;
     }
 
     private boolean esMysql() {

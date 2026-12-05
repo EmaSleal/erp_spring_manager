@@ -3,10 +3,11 @@ package api.astro.whats_orders_manager.modules.facturacion.service.impl;
 import api.astro.whats_orders_manager.modules.facturacion.model.ConfiguracionFacturacion;
 import api.astro.whats_orders_manager.modules.facturacion.repository.ConfiguracionFacturacionRepository;
 import api.astro.whats_orders_manager.modules.facturacion.service.ConfiguracionFacturacionService;
+import api.astro.whats_orders_manager.shared.secuencia.NumeracionDocumentos;
+import api.astro.whats_orders_manager.shared.secuencia.SecuenciaService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import jakarta.persistence.EntityManager;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -51,6 +53,9 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
     @Autowired
     private ConfiguracionFacturacionRepository configuracionRepository;
 
+    @Autowired
+    private SecuenciaService secuenciaService;
+
     @Autowired(required = false)
     private EntityManager entityManager;
 
@@ -58,20 +63,18 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
     @Transactional(readOnly = true)
     public Optional<ConfiguracionFacturacion> findById(Integer id) {
         log.debug("Buscando configuración de facturación por ID: {}", id);
-        return configuracionRepository.findById(id);
+        return configuracionRepository.findById(id).map(this::sincronizarNumeroActual);
     }
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = "configuracionFacturacion", key = "'activa'")
     public Optional<ConfiguracionFacturacion> getConfiguracionActiva() {
-        log.debug("Obteniendo configuración de facturación activa (sin caché)");
-        return configuracionRepository.findConfiguracionActiva();
+        log.debug("Obteniendo configuración de facturación activa");
+        return configuracionRepository.findConfiguracionActiva().map(this::sincronizarNumeroActual);
     }
 
     @Override
     @Transactional
-    @Cacheable(value = "configuracionFacturacion", key = "'activa'")
     public ConfiguracionFacturacion getOrCreateConfiguracion() {
         log.debug("Obteniendo o creando configuración de facturación");
         
@@ -79,14 +82,14 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
         
         if (configuracionOpt.isPresent()) {
             log.debug("Configuración activa encontrada con ID: {}", configuracionOpt.get().getId());
-            return configuracionOpt.get();
+            return sincronizarNumeroActual(configuracionOpt.get());
         }
         
         // Crear nueva configuración con valores por defecto
         log.info("No existe configuración activa. Creando configuración por defecto");
         ConfiguracionFacturacion nuevaConfiguracion = new ConfiguracionFacturacion();
         // Los valores por defecto ya están definidos en el modelo
-        // serieFactura="F001", numeroInicial=1, igv=18.00, etc.
+        // serieFactura="F001", numeroInicial=1, etc.
         
         // T-059: el título del RTS no se envía en el INSERT (@DynamicInsert): lo pone el DEFAULT de V64; se relee de la base
         ConfiguracionFacturacion guardada = configuracionRepository.saveAndFlush(nuevaConfiguracion);
@@ -95,7 +98,7 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
         }
         log.info("Configuración de facturación creada con ID: {}", guardada.getId());
         
-        return guardada;
+        return sincronizarNumeroActual(guardada);
     }
 
     @Override
@@ -128,6 +131,8 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
             configuracion.getNumeroActual() < configuracion.getNumeroInicial()) {
             configuracion.setNumeroActual(configuracion.getNumeroInicial());
         }
+
+        validarYAdelantarSecuencia(configuracion, null);
         
         ConfiguracionFacturacion guardada = configuracionRepository.save(configuracion);
         log.info("Configuración de facturación guardada exitosamente con ID: {}", guardada.getId());
@@ -152,7 +157,7 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
         validarConfiguracion(configuracion);
         
         // Si se está cambiando la serie, validar que no exista otra con la misma serie
-        if (!existente.getSerieFactura().equals(configuracion.getSerieFactura())) {
+        if (!Objects.equals(existente.getSerieFactura(), configuracion.getSerieFactura())) {
             Optional<ConfiguracionFacturacion> otraSerie = configuracionRepository
                     .findBySerieFactura(configuracion.getSerieFactura());
             if (otraSerie.isPresent() && !otraSerie.get().getId().equals(configuracion.getId())) {
@@ -162,20 +167,8 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
             }
         }
         
-        // Validar que el número actual no sea menor que el número inicial
-        if (configuracion.getNumeroActual() < configuracion.getNumeroInicial()) {
-            log.error("El número actual ({}) no puede ser menor que el número inicial ({})", 
-                    configuracion.getNumeroActual(), configuracion.getNumeroInicial());
-            throw new IllegalStateException("El número actual no puede ser menor que el número inicial");
-        }
-        
-        // Si se cambia el número inicial y es mayor que el actual, ajustar el actual
-        if (configuracion.getNumeroInicial() > existente.getNumeroInicial() && 
-            configuracion.getNumeroInicial() > configuracion.getNumeroActual()) {
-            log.warn("Ajustando número actual de {} a {} porque el número inicial aumentó", 
-                    configuracion.getNumeroActual(), configuracion.getNumeroInicial());
-            configuracion.setNumeroActual(configuracion.getNumeroInicial());
-        }
+        // T-077 (ADR-092/093): impedir retroceder numeroInicial/numeroActual bajo el último consecutivo emitido
+        validarYAdelantarSecuencia(configuracion, existente);
         
         ConfiguracionFacturacion actualizada = configuracionRepository.save(configuracion);
         log.info("Configuración de facturación actualizada exitosamente con ID: {}", actualizada.getId());
@@ -188,37 +181,72 @@ public class ConfiguracionFacturacionServiceImpl implements ConfiguracionFactura
     public String generarSiguienteNumeroFactura() {
         log.debug("Generando siguiente número de factura");
         
-        ConfiguracionFacturacion configuracion = getConfiguracionActiva()
+        ConfiguracionFacturacion configuracion = configuracionRepository.findConfiguracionActiva()
                 .orElseThrow(() -> {
                     log.error("No existe configuración de facturación activa");
                     return new IllegalStateException("No existe configuración de facturación activa. " +
                             "Configure el sistema antes de generar facturas.");
                 });
         
-        String numeroFactura = configuracion.generarNumeroFactura();
+        int consecutivo = secuenciaService.siguiente(
+                NumeracionDocumentos.TIPO_FACTURA_INTERNA, NumeracionDocumentos.ANIO_CONTINUO);
+        String numeroFactura = configuracion.formatearNumeroFactura(consecutivo);
         log.debug("Número de factura generado: {}", numeroFactura);
         
         return numeroFactura;
     }
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
+    public String obtenerPreviewNumeroFactura() {
+        ConfiguracionFacturacion configuracion = configuracionRepository.findConfiguracionActiva()
+                .map(this::sincronizarNumeroActual)
+                .orElseGet(() -> sincronizarNumeroActual(new ConfiguracionFacturacion()));
+        return configuracion.formatearNumeroFactura(configuracion.getNumeroActual());
+    }
+
+    @Override
+    @Deprecated
+    @Transactional(readOnly = true)
     public ConfiguracionFacturacion incrementarNumeroFactura() {
-        log.debug("Incrementando número de factura");
-        
-        ConfiguracionFacturacion configuracion = getConfiguracionActiva()
+        log.debug("incrementarNumeroFactura() es no-op: la secuencia avanza en generarSiguienteNumeroFactura() (T-077)");
+        return getConfiguracionActiva()
                 .orElseThrow(() -> {
                     log.error("No existe configuración de facturación activa");
                     return new IllegalStateException("No existe configuración de facturación activa");
                 });
-        
-        Integer numeroAnterior = configuracion.getNumeroActual();
-        configuracion.incrementarNumero();
-        ConfiguracionFacturacion actualizada = configuracionRepository.save(configuracion);
-        
-        log.info("Número de factura incrementado de {} a {}", numeroAnterior, actualizada.getNumeroActual());
-        
-        return actualizada;
+    }
+
+    private ConfiguracionFacturacion sincronizarNumeroActual(ConfiguracionFacturacion origen) {
+        if (secuenciaService == null) {
+            return origen;
+        }
+        int ultimo = secuenciaService.ultimoActual(
+                NumeracionDocumentos.TIPO_FACTURA_INTERNA, NumeracionDocumentos.ANIO_CONTINUO);
+        return origen.conNumeroActual(ultimo + 1);
+    }
+
+    private void validarYAdelantarSecuencia(ConfiguracionFacturacion nueva, ConfiguracionFacturacion existente) {
+        int ultimoEmitido = secuenciaService.ultimoActual(
+                NumeracionDocumentos.TIPO_FACTURA_INTERNA, NumeracionDocumentos.ANIO_CONTINUO);
+        if (nueva.getNumeroActual() <= ultimoEmitido) {
+            throw new IllegalStateException(
+                    "No se puede retroceder el número actual a " + nueva.getNumeroActual()
+                            + ": ya se emitieron facturas hasta el consecutivo " + ultimoEmitido
+                            + " (el próximo debe ser al menos " + (ultimoEmitido + 1) + ")");
+        }
+        boolean cambioInicial = existente == null
+                || !Objects.equals(nueva.getNumeroInicial(), existente.getNumeroInicial());
+        if (cambioInicial && nueva.getNumeroInicial() <= ultimoEmitido) {
+            throw new IllegalStateException(
+                    "No se puede fijar el número inicial en " + nueva.getNumeroInicial()
+                            + ": ya se emitieron facturas hasta el consecutivo " + ultimoEmitido
+                            + " (debe ser mayor a " + ultimoEmitido + ")");
+        }
+        secuenciaService.adelantarA(
+                NumeracionDocumentos.TIPO_FACTURA_INTERNA,
+                NumeracionDocumentos.ANIO_CONTINUO,
+                nueva.getNumeroActual() - 1);
     }
 
     @Override

@@ -1,0 +1,14 @@
+[Unit]
+Description=Respaldo diario cifrado de MySQL del ERP (facturas_monrachem) hacia pve2_garage
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/erp-backup/backup-s3.sh --s3-env-file /etc/erp-backup/s3.env --state-file /var/lib/erp-backup/last-mysql-backup.status
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=erp-mysql-backup
+TimeoutStartSec=1800

@@ -52,7 +52,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import api.astro.whats_orders_manager.modules.facturacion.electronica.enums.CondicionVentaFE;
+import com.itextpdf.kernel.events.PdfDocumentEvent;
 import api.astro.whats_orders_manager.modules.regimen.enums.Regimen;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,6 +86,7 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
     private String sellosDir;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
 
     @Override
     public byte[] generarPdfFactura(Integer facturaId) {
@@ -130,9 +134,8 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
                             String um, String precio, String pctIva, String total) {
     }
 
-    private record DocumentoPdf(Cliente cliente, String numero, java.time.temporal.TemporalAccessor fecha, String formaPago,
-                                String vencimiento, String plazo, String vendedor, String tipoCambio,
-                                String observacion, MonedaFE moneda, BigDecimal subtotal, BigDecimal impuesto,
+    private record DocumentoPdf(Cliente cliente, String numero, FacturaPdfBloques.DatosDocumento datos,
+                                MonedaFE moneda, BigDecimal subtotal, BigDecimal impuesto,
                                 BigDecimal total, ComprobanteElectronico vigente, String marcaAnulada,
                                 String sustituyeA, String comprobanteExternoClave, String comprobanteExternoFecha,
                                 List<LineaPdf> lineas) {
@@ -169,17 +172,22 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
                         um, precio, pctIva, subtotal));
             }
         }
-        String vencimiento = factura.getFechaVencimiento() != null
-                ? factura.getFechaVencimiento().toLocalDate().format(DATE_FMT)
-                : "N/A";
-        String plazo = factura.getPlazoCredito() != null
-                ? factura.getPlazoCredito() + " días naturales"
-                : "0 días naturales";
-        return new DocumentoPdf(factura.getCliente(), factura.getNumeroFactura(), factura.getFechaEmision(),
-                factura.getCondicionVentaFE() != null ? factura.getCondicionVentaFE().getDescripcion() : "",
-                vencimiento, plazo, vendedor,
-                factura.getTipoCambio() != null ? factura.getTipoCambio().toPlainString() : "",
-                safe(factura.getDescripcion()), factura.getMonedaFE(), factura.getSubtotal(), factura.getImpuesto(),
+        // ADR-091: la fecha de emisión es la fiscal (la del comprobante vigente); sin comprobante, la de creación
+        LocalDateTime emision = vigente != null && vigente.getFechaEmision() != null
+                ? vigente.getFechaEmision() : factura.getCreateDate();
+        boolean credito = factura.getCondicionVentaFE() == CondicionVentaFE.CREDITO;
+        FacturaPdfBloques.DatosDocumento datos = new FacturaPdfBloques.DatosDocumento(
+                emision != null ? emision.format(DATE_TIME_FMT) : null,
+                factura.getFechaEntrega() != null ? factura.getFechaEntrega().toLocalDate().format(DATE_FMT) : null,
+                factura.getCondicionVentaFE() != null ? factura.getCondicionVentaFE().getDescripcion() : null,
+                factura.getMedioPagoFE() != null ? factura.getMedioPagoFE().getDescripcion() : null, credito,
+                factura.getPlazoCredito() != null ? factura.getPlazoCredito() + " días naturales" : null,
+                factura.getFechaVencimiento() != null ? factura.getFechaVencimiento().toLocalDate().format(DATE_FMT) : null,
+                resolveMonedaLabel(factura.getMonedaFE()), enColones(factura.getMonedaFE()),
+                factura.getTipoCambio() != null ? factura.getTipoCambio().toPlainString() : null, vendedor, null,
+                factura.getDescripcion());
+        return new DocumentoPdf(factura.getCliente(), factura.getNumeroFactura(), datos, factura.getMonedaFE(),
+                factura.getSubtotal(), factura.getImpuesto(),
                 factura.getTotal(), vigente, marcaAnulada(factura),
                 factura.getFacturaSustituida() != null ? safe(factura.getFacturaSustituida().getNumeroFactura()) : null,
                 factura.getComprobanteExternoClave(),
@@ -205,10 +213,13 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
         return new DocumentoPdf(nota.getFactura().getCliente(),
                 // Sin consecutivo fuera de los estados fiscales: el documento se identifica como «NC-<id>»
                 SustitucionElegibilidad.numeroDeNota(nota, decision.mostrarClaveYConsecutivo() ? vigente : null),
-                nota.getFechaEmision(), "", "N/A", "N/A",
-                safe(nota.getUsuarioCreador()),
-                nota.getTipoCambio() != null ? nota.getTipoCambio().toPlainString() : "",
-                safe(nota.getRazon()), MonedaFE.fromCodigo(nota.getMoneda()), nota.getSubtotal(), nota.getImpuesto(),
+                new FacturaPdfBloques.DatosDocumento(
+                        nota.getFechaEmision() != null ? nota.getFechaEmision().format(DATE_TIME_FMT) : null, null,
+                        null, null, false, null, null, resolveMonedaLabel(MonedaFE.fromCodigo(nota.getMoneda())),
+                        enColones(MonedaFE.fromCodigo(nota.getMoneda())),
+                        nota.getTipoCambio() != null ? nota.getTipoCambio().toPlainString() : null,
+                        nota.getUsuarioCreador(), null, nota.getRazon()),
+                MonedaFE.fromCodigo(nota.getMoneda()), nota.getSubtotal(), nota.getImpuesto(),
                 nota.getTotal(), vigente, null, null, null, null, lineas);
     }
 
@@ -223,12 +234,15 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
              Document doc = new Document(pdf, PageSize.A4)) {
 
             doc.setMargins(36, 36, 36, 36);
+            FacturaPdfPaginas paginas = new FacturaPdfPaginas();
+            pdf.addEventHandler(PdfDocumentEvent.END_PAGE, paginas);
 
             addHeader(doc, empresa, configuracion, d, decision);
 
             doc.add(separator());
 
-            addClienteBlock(doc, d, configuracion);
+            doc.add(FacturaPdfBloques.tabla(emisorDe(configuracion), receptorDe(d.cliente()), d.datos(),
+                    decision.esComprobanteRts()));
 
             // T-059 criterio 6: el comprobante del RTS lleva el lugar de la venta (cantón y provincia del emisor)
             if (decision.esComprobanteRts()) {
@@ -267,11 +281,12 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
 
             if (decision.leyendaResolucion()) {
                 doc.add(new Paragraph(
-                        "RESOLUCIÓN NO MH-DGT-RES-0027-2024 DEL 19 DE NOVIEMBRE DE 2024 Versión 4.4  Número de página  1")
+                        "RESOLUCIÓN NO MH-DGT-RES-0027-2024 DEL 19 DE NOVIEMBRE DE 2024 Versión 4.4")
                         .setFontSize(7)
                         .setTextAlignment(TextAlignment.LEFT)
                         .setMarginTop(4));
             }
+            paginas.escribirTotal(pdf);
         }
         return baos.toByteArray();
     }
@@ -314,7 +329,7 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
         float[] cols = {35f, 25f, 40f};
         Table header = new Table(UnitValue.createPercentArray(cols)).useAllAvailableWidth();
 
-        // Col 1 — company info
+        // Col 1 — logo (los datos del emisor van en el bloque «Emisor», ADR-091)
         Cell col1 = noB();
         if (configuracion.tieneLogoCargado()) {
             try {
@@ -325,18 +340,6 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
             } catch (Exception e) {
                 log.warn("No se pudo cargar el logo '{}': {}", configuracion.getLogoPath(), e.getMessage());
             }
-        }
-        col1.add(new Paragraph(safe(configuracion.getNombreEmpresa())).setBold().setFontSize(13));
-        col1.add(new Paragraph(etiquetaIdentificacion(configuracion.getTipoIdentificacion()) + ": "
-                + safe(configuracion.getRuc())).setFontSize(9));
-        if (configuracion.getDireccion() != null) {
-            col1.add(new Paragraph(configuracion.getDireccion()).setFontSize(9));
-        }
-        if (configuracion.getTelefono() != null) {
-            col1.add(new Paragraph("Tel: " + configuracion.getTelefono()).setFontSize(9));
-        }
-        if (configuracion.getEmail() != null) {
-            col1.add(new Paragraph(configuracion.getEmail()).setFontSize(9));
         }
         header.addCell(col1);
 
@@ -384,9 +387,6 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
         }
         col3.add(new Paragraph("DOCUMENTO No.").setBold().setFontSize(8));
         col3.add(new Paragraph(safe(d.numero())).setFontSize(9));
-        col3.add(new Paragraph("ACTIVIDAD ECONOMICA").setBold().setFontSize(8));
-        String actEcon = safe(configuracion.getCodigoActividad()) + " " + safe(configuracion.getDescripcionActividad());
-        col3.add(new Paragraph(actEcon.trim()).setFontSize(8));
         header.addCell(col3);
 
         doc.add(header);
@@ -408,54 +408,22 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
         return null;
     }
 
-    // ─── Client block ─────────────────────────────────────────────────────────
+    // ─── Emisor / receptor (ADR-091) ───────────────────────────────────────────
 
-    private void addClienteBlock(Document doc, DocumentoPdf d, ConfiguracionEmpresa configuracion) {
-        Cliente cliente = d.cliente();
-        float[] cols = {50f, 50f};
-        Table table = new Table(UnitValue.createPercentArray(cols)).useAllAvailableWidth();
+    private FacturaPdfBloques.DatosEmisor emisorDe(ConfiguracionEmpresa c) {
+        return new FacturaPdfBloques.DatosEmisor(c.getNombreEmpresa(), etiquetaIdentificacion(c.getTipoIdentificacion()),
+                c.getRuc(), c.getDireccion(), c.getTelefono(), c.getEmail(),
+                (safe(c.getCodigoActividad()) + " " + safe(c.getDescripcionActividad())).trim());
+    }
 
-        String nombre = cliente != null ? safe(cliente.getNombre()) : "";
-        String idCliente = cliente != null ? String.valueOf(cliente.getIdCliente()) : "";
-        String cedula = cliente != null ? safe(cliente.getIdentificacion()) : "";
-        String correo = cliente != null ? safe(cliente.getEmail()) : "";
-        String direccion = cliente != null ? safe(cliente.getDireccion()) : "";
-        String telefono = cliente != null ? safe(cliente.getTelefono()) : "";
+    private FacturaPdfBloques.DatosReceptor receptorDe(Cliente c) {
+        return c == null ? new FacturaPdfBloques.DatosReceptor(null, null, null, null, null)
+                : new FacturaPdfBloques.DatosReceptor(c.getNombre(), c.getIdentificacion(), c.getEmail(),
+                        c.getTelefono(), c.getDireccion());
+    }
 
-        // left column
-        table.addCell(labelValueCell("Cliente:", "C" + idCliente + "  " + nombre));
-        // right — fecha
-        table.addCell(labelValueCell("Fecha:",
-                d.fecha() != null ? DATE_FMT.format(d.fecha()) : ""));
-
-        table.addCell(labelValueCell("Identificación:", cedula));
-        table.addCell(labelValueCell("Forma Pago:",
-                d.formaPago()));
-
-        table.addCell(labelValueCell("Correo:", correo));
-        table.addCell(labelValueCell("Vencimiento:", d.vencimiento()));
-
-        table.addCell(labelValueCell("Dirección:", direccion));
-        table.addCell(labelValueCell("Plazo:", d.plazo()));
-
-        table.addCell(labelValueCell("Contacto:", ""));
-        table.addCell(labelValueCell("Vendedor:", d.vendedor()));
-
-        table.addCell(labelValueCell("Teléfono:", telefono));
-        table.addCell(labelValueCell("Tipo Cambio:", d.tipoCambio()));
-
-        // last row: orden/observ spans left col, activ econ spans right
-        Cell ordenCell = noB();
-        ordenCell.add(new Paragraph()
-                .add(new com.itextpdf.layout.element.Text("Orden Compra:").setBold())
-                .add("  ")
-                .add(new com.itextpdf.layout.element.Text("Observ.:").setBold())
-                .add("  " + d.observacion())
-                .setFontSize(9));
-        table.addCell(ordenCell);
-        table.addCell(labelValueCell("Activ Econ.:", safe(configuracion.getCodigoActividad())));
-
-        doc.add(table);
+    private boolean enColones(MonedaFE moneda) {
+        return moneda == null || moneda == MonedaFE.CRC;
     }
 
     // ─── Lines table ──────────────────────────────────────────────────────────
@@ -463,12 +431,12 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
     private void addLineasTable(Document doc, List<LineaPdf> lineas, boolean mostrarIva) {
         // T-057: el comprobante de venta del RTS no lleva la columna %IVA
         float[] cols = mostrarIva
-                ? new float[] {0.4f, 0.8f, 1.6f, 3.5f, 0.8f, 0.7f, 1.2f, 0.7f, 1.2f}
+                ? new float[] {0.4f, 0.8f, 1.5f, 2.5f, 0.8f, 0.6f, 1.7f, 0.7f, 1.7f}
                 : new float[] {0.4f, 0.8f, 1.6f, 3.5f, 0.8f, 0.7f, 1.2f, 1.2f};
         Table table = new Table(UnitValue.createPercentArray(cols)).useAllAvailableWidth();
 
         String[] headers = mostrarIva
-                ? new String[] {"Lin", "Código", "Cod Cabys", "Detalle", "Cantidad", "UM", "Precio", "%IVA", "Total"}
+                ? new String[] {"Lin", "Código", "Cod Cabys", "Detalle", "Cantidad", "UM", "Precio unit. sin IVA", "%IVA", "Subtotal sin IVA"}
                 : new String[] {"Lin", "Código", "Cod Cabys", "Detalle", "Cantidad", "UM", "Precio", "Total"};
         for (String h : headers) {
             table.addHeaderCell(new Cell()
@@ -544,18 +512,16 @@ public class FacturaPdfServiceImpl implements FacturaPdfService {
         BigDecimal total = d.total() != null ? d.total() : BigDecimal.ZERO;
 
         String prefix = resolvePrefix(d.moneda());
-        String monedaLabel = resolveMonedaLabel(d.moneda());
 
         float[] totCols = {1f, 1f};
         Table totTable = new Table(UnitValue.createPercentArray(totCols)).useAllAvailableWidth();
-        addTotalRow(totTable, "Sub Total", prefix + String.format("%,.2f", subtotal), false);
+        addTotalRow(totTable, mostrarIva ? "Subtotal sin IVA" : "Sub Total", prefix + String.format("%,.2f", subtotal), false);
         addTotalRow(totTable, "Descuento", prefix + String.format("%,.2f", descuento), false);
         addTotalRow(totTable, "Neto", prefix + String.format("%,.2f", neto), false);
         if (mostrarIva) {
             addTotalRow(totTable, "IVA:", prefix + String.format("%,.2f", iva), false);
         }
         addTotalRow(totTable, "Total", prefix + String.format("%,.2f", total), true);
-        addTotalRow(totTable, "Moneda:", monedaLabel, false);
         rightCell.add(totTable);
         footer.addCell(rightCell);
 

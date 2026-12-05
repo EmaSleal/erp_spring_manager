@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "factura")
+@Table(name = "factura", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_factura_numero_factura", columnNames = "numero_factura")
+})
 @Getter
 @Setter
 @ToString
@@ -41,7 +43,7 @@ public class Factura {
     @JoinColumn(name = "idCliente", nullable = false)
     private Cliente cliente;
 
-    @Column(name = "numeroFactura", unique = true, length = 50)
+    @Column(name = "numero_factura", nullable = false, length = 50)
     private String numeroFactura;
 
     @Column(name = "serie", length = 10)

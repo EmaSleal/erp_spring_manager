@@ -156,8 +156,7 @@ public class ConfiguracionFacturacionRestController {
         try {
             log.info("GET /api/configuracion/facturacion/preview-numero");
             
-            ConfiguracionFacturacion configuracion = configuracionFacturacionService.getOrCreateConfiguracion();
-            String preview = configuracion.generarNumeroFactura();
+            String preview = configuracionFacturacionService.obtenerPreviewNumeroFactura();
             
             return ResponseEntity.ok(Map.of(
                     "success", true,

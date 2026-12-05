@@ -157,7 +157,7 @@ class FacturaPdfRegimenSimplificadoTest {
     }
 
     @Test
-    @DisplayName("T-059 criterio 7: el PDF GENERAL no cambia (texto exacto de antes de T-059), con o sin textos del RTS configurados")
+    @DisplayName("T-059 criterio 7 / T-075: el PDF GENERAL tiene la disposición de ADR-091 (texto exacto), con o sin textos del RTS configurados")
     void pdfGeneralTextoExacto() throws Exception {
         String esperado = GENERAL_PROFORMA_ESPERADO;
 
@@ -201,28 +201,23 @@ class FacturaPdfRegimenSimplificadoTest {
 
     private static final String GENERAL_PROFORMA_ESPERADO =
             "Documento no fiscal (proforma)\n" +
-            "EMANUEL SOTO LEAL\n" +
             "DOCUMENTO No.\n" +
-            "Identificación: 3101234567\n" +
             "FA01-00001\n" +
+            "Emisor Receptor\n" +
+            "EMANUEL SOTO LEAL Nombre: Cliente de prueba\n" +
+            "Identificación: 3101234567\n" +
             "México\n" +
-            "ACTIVIDAD ECONOMICA\n" +
-            "Cliente:  C1  Cliente de prueba Fecha: \n" +
-            "Identificación: Forma Pago: \n" +
-            "Correo: Vencimiento:  N/A\n" +
-            "Dirección: Plazo:  0 días naturales\n" +
-            "Contacto: Vendedor: \n" +
-            "Teléfono: Tipo Cambio: \n" +
-            "Orden Compra:  Observ.: Activ Econ.: \n" +
-            "Lin Código Cod Cabys Detalle Cantidad UM Precio %IVA Total\n" +
+            "Datos del documento\n" +
+            "Moneda: Colones\n" +
+            "Lin Código Cod Cabys Detalle Cantidad UM Precio unit. sin IVA %IVA Subtotal sin IVA\n" +
             "CIENTO TRECE CON 00/100 Colones\n" +
             "Por favor depositar en las siguientes cuentas bancarias\n" +
-            "Sub Total ¢100.00\n" +
+            "Subtotal sin IVA ¢100.00\n" +
             "Descuento ¢0.00\n" +
             "Neto ¢100.00\n" +
             "IVA: ¢13.00\n" +
             "Total ¢113.00\n" +
-            "Moneda: Colones\n";
+            "Página 1 de 1\n";
     // texto extraído del PDF GENERAL antes de T-059 (mismo constructor de la fixture, sin textos del RTS)
 
     private static Factura factura(Regimen regimen, ComprobanteElectronico vigente) {

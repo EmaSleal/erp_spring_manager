@@ -147,8 +147,8 @@ const ConfiguracionFacturacion = {
             }
         } catch (error) {
             console.error('❌ Error guardando configuración:', error);
-            Configuracion.mostrarAlertaEn('alert-facturacion-container', 'danger', 
-                'Error al guardar. Por favor intenta nuevamente.');
+            Configuracion.mostrarAlertaEn('alert-facturacion-container', 'danger',
+                (error && error.message) || 'Error al guardar. Por favor intenta nuevamente.');
         }
     }
 };

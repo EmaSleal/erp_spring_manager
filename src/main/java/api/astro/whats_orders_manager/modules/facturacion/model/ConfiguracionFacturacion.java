@@ -173,27 +173,31 @@ public class ConfiguracionFacturacion implements Serializable {
     }
 
     /**
-     * Genera el próximo número de factura
-     * 
-     * @return Número de factura formateado (ej: F001-00001)
+     * Formatea un consecutivo de factura según el formato, serie y prefijo activos (T-077, ADR-092/093).
+     * El consecutivo nunca sale de {@code numeroActual}: lo entrega {@code SecuenciaService} con bloqueo de fila.
+     *
+     * @param consecutivo Consecutivo entero a formatear (p. ej. 41 → {@code FA-00041})
+     * @return Número de factura formateado
      */
-    public String generarNumeroFactura() {
-        String numero = String.format("%05d", numeroActual);
-        String resultado = formatoNumero
+    public String formatearNumeroFactura(int consecutivo) {
+        String plantilla = (formatoNumero != null && !formatoNumero.isBlank()) ? formatoNumero : "{serie}-{numero}";
+        String numero = String.format("%05d", consecutivo);
+        return plantilla
                 .replace("{serie}", serieFactura != null ? serieFactura : "")
                 .replace("{prefijo}", prefijoFactura != null ? prefijoFactura : "")
                 .replace("{numero}", numero);
-        
-        return resultado;
     }
 
     /**
-     * Incrementa el número actual de factura
+     * Devuelve una copia separada de la entidad con {@code numeroActual} sincronizado desde la secuencia,
+     * para lecturas sin ensuciar la instancia administrada por JPA.
      */
-    public void incrementarNumero() {
-        if (this.numeroActual != null) {
-            this.numeroActual++;
-        }
+    public ConfiguracionFacturacion conNumeroActual(int nuevoNumeroActual) {
+        return new ConfiguracionFacturacion(
+                id, serieFactura, numeroInicial, nuevoNumeroActual, prefijoFactura,
+                moneda, simboloMoneda, terminosCondiciones, notaPiePagina,
+                incluirIgvEnPrecio, formatoNumero, decimales, pdfRtsTitulo, pdfRtsLeyenda,
+                activo, createDate, updateDate, createBy, updateBy);
     }
 
     // ADR-009 (T-006): el cálculo de IVA de ventas vive solo en CalculadoraImpuestoService.

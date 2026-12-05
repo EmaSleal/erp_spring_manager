@@ -10,8 +10,8 @@ src/main/java/api/astro/whats_orders_manager/modules/facturacion/electronica/con
 src/main/java/api/astro/whats_orders_manager/modules/facturacion/electronica/service/impl/ComprobanteElectronicoServiceImpl.java	1120
 src/main/java/api/astro/whats_orders_manager/modules/facturacion/electronica/service/impl/HaciendaApiServiceImpl.java	577
 src/main/java/api/astro/whats_orders_manager/modules/facturacion/electronica/service/impl/XmlGeneratorServiceImpl.java	752
-src/main/java/api/astro/whats_orders_manager/modules/facturacion/service/impl/FacturaPdfServiceImpl.java	656
-src/main/java/api/astro/whats_orders_manager/modules/facturacion/service/impl/FacturaServiceImpl.java	534
+src/main/java/api/astro/whats_orders_manager/modules/facturacion/service/impl/FacturaPdfServiceImpl.java	622
+src/main/java/api/astro/whats_orders_manager/modules/facturacion/service/impl/FacturaServiceImpl.java	517
 src/main/java/api/astro/whats_orders_manager/modules/facturacion/service/impl/PagoServiceImpl.java	827
 src/main/java/api/astro/whats_orders_manager/modules/notificacion/service/impl/NotificacionServiceImpl.java	750
 src/main/java/api/astro/whats_orders_manager/modules/notificacion/service/impl/PlantillaNotificacionServiceImpl.java	526
