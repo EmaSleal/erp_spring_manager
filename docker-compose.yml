@@ -53,7 +53,7 @@ services:
       SPRING_PROFILES_ACTIVE: prod
     ports:
       # Puerto externo 9091 -> Puerto interno 9090
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     networks:
       - app-network
     volumes:
