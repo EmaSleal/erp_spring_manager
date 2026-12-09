@@ -81,7 +81,7 @@ services:
       SERVER_PORT: ${SERVER_PORT:-15808}
     ports:
       # Puerto configurable vía SERVER_PORT en .env (default 15808)
-      - "${SERVER_PORT:-15808}:${SERVER_PORT:-15808}"
+      - "127.0.0.1:${SERVER_PORT:-15808}:${SERVER_PORT:-15808}"
     networks:
       - app-network
     volumes:
